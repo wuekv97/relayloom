@@ -1,0 +1,17 @@
+node_modules/
+dist/
+.env*
+!.env.example
+.cache/
+.local/
+*.log
+.DS_Store
+playwright-report/
+test-results/
+coverage/
+public/deployment.json
+contracts/cache/
+contracts/out/
+contracts/broadcast/
+*.tsbuildinfo
+lcov.info
