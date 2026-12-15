@@ -1,0 +1,12 @@
+# Execution design
+
+Relayloom's operator is centralized. Its workers spend their own gas and can submit only what the vault contract accepts. The owner's signature and revocation state live on-chain. The HTTP surface is read-only. Independent callers can execute an open permission even if this operator goes offline. Restricted permissions require their named executor.
+
+## Design constraints
+
+- Delivery is **at least once** while the operator is available and the job is eligible, subject to finite retries. There is no promise that an eligible payment lands. Several workers and independent parties may attempt the same slot. Only the contract can enforce at most one successful execution per permission and due slot on the canonical chain.
+- An occurrence is keyed by chain, contract, activation digest and the exact schedule value returned by the contract. The worker never derives recipient calldata or advances time itself. Chain time determines eligibility. PostgreSQL time determines lease expiry and backoff.
+- Scanning is idempotent and checkpoints move with the indexed changes in one transaction. Reconciliation checks the checkpoint hash, including after a restart. No finalized row is exempt from canonical replay.
+- Workers lease rows with PostgreSQL [SKIP LOCKED](https://www.postgresql.org/docs/18/sql-select.html) and fence writes with a random lease token. Signed intents must commit before broadcast. A dedicated signer may have one outstanding nonce at a time across cooperating replicas. This sacrifices peak throughput to avoid nonce holes. Different signers can progress independently.
+- Node HTTP plus viem avoids a second server framework for three read endpoints. PostgreSQL holds the queue, transitions, checkpoints, heartbeats and outbox together. Redis is optional for caching operational reads. Redis, BullMQ or a second broker as the queue would require a second durability boundary and reconciliation protocol.
+- The [EIP-1559](https://eips.ethereum.org/EIPS/eip-1559) replacement policy must reuse nonce and exact execution calldata, increase both fees and respect a cost ceiling. Simulation cannot predict ordering changes. [Arbitrum fee accounting](https://docs.arbitrum.io/how-arbitrum-works/deep-dives/gas-and-fees) includes data costs, so gas comes from the target RPC. [Base finality](https://docs.base.org/base-chain/network-information/transaction-finality) has multiple stages. Local depth labels are operational thresholds, never a settlement guarantee.

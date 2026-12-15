@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# Development and tests only. No TCP listener and no shared DB credentials.
+set -euo pipefail
+cd "$(dirname "$0")"
+export PATH="$(pg_config --bindir):$PATH"
+dir=$PWD/.state
+case "${1:-}" in
+  test|bench) dir=$(mktemp -d /tmp/relayloom.XXXXXXXX);;
+  start|stop) ;;
+  *) echo "Use start, stop, test or bench" >&2; exit 2;;
+esac
+export PGHOST="$dir" PGUSER=relayloom PGPORT=55438 PGDATABASE=postgres
+unset DATABASE_URL REDIS_URL
+umask 077
+mkdir -p "$dir"
+if [[ $1 == stop ]]; then
+  pg_ctl -D "$dir/data" -m fast stop
+  exit
+fi
+if [[ ! -f $dir/data/PG_VERSION ]]; then
+  initdb -D "$dir/data" --username="$PGUSER" -A trust --encoding=UTF8 --locale=C --no-instructions >/dev/null
+fi
+if ! pg_ctl -D "$dir/data" status >/dev/null; then
+  pg_ctl -D "$dir/data" -l "$dir/db.log" -o "-h '' -p $PGPORT -k '$PGHOST'" -w start
+fi
+if [[ $1 == test || $1 == bench ]]; then
+  trap 'pg_ctl -D "$dir/data" -m fast stop && rm -rf "$dir"' EXIT
+  if [[ $1 == test ]]; then tsx --test test/*.test.ts; else tsx test/bench.ts; fi
+fi

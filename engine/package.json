@@ -1,0 +1,27 @@
+{
+  "name": "@relayloom/engine",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "db": "bash db.sh start",
+    "db:stop": "bash db.sh stop",
+    "dev": "tsx src/main.ts",
+    "start": "node dist/main.js",
+    "typecheck": "tsc -p tsconfig.test.json --noEmit",
+    "build": "tsc -p tsconfig.json",
+    "test": "bash db.sh test",
+    "benchmark": "bash db.sh bench"
+  },
+  "dependencies": {
+    "@relayloom/sdk": "*",
+    "pg": "8.23.1",
+    "redis": "6.4.0",
+    "viem": "2.58.13"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.8",
+    "@types/pg": "8.23.1",
+    "tsx": "4.23.16"
+  }
+}
