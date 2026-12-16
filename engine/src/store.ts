@@ -1,0 +1,269 @@
+import { randomUUID } from "node:crypto";
+import { fileURLToPath } from "node:url";
+import pg, { type PoolClient } from "pg";
+import type { Address, Hash, Hex } from "viem";
+import type { Job, Status } from "./types.js";
+
+export interface Occurrence {
+  id: Hash;
+  slot: number;
+}
+export interface Lease extends Occurrence {
+  owner: Address;
+  lease: string;
+  attempts: number;
+}
+export interface Intent extends Occurrence {
+  raw: Hex;
+  nonce: number;
+  hash: Hash;
+  bumps: number;
+  age: number;
+  lease: string;
+}
+
+const schema = `
+create table if not exists cursors(scope text primary key, height bigint not null, hash text not null);
+create table if not exists workers(scope text, instance uuid primary key, seen timestamptz not null);
+create table if not exists jobs(
+  scope text, id text, slot bigint, primary key(scope,id,slot),
+  owner text not null, state text not null, attempts int not null default 0,
+  lease uuid, retry_at timestamptz not null default now(), error text,
+  hash text, height bigint, gas numeric, prepare_ms int,
+  updated timestamptz not null default now(), detail text not null default ''
+);
+create index if not exists eligible on jobs(scope,retry_at,slot)
+  where state in ('scheduled','retry','waiting','simulating');
+create index if not exists recent on jobs(scope,updated desc);
+create index if not exists owner_history on jobs(scope,lower(owner),updated desc);
+create table if not exists transitions(
+  scope text,id text,slot bigint,seq bigint generated always as identity,
+  primary key(scope,id,slot,seq), at timestamptz, state text, detail text
+);
+create or replace function stamp() returns trigger language plpgsql as $$
+begin
+  if tg_op = 'INSERT' or new.state <> old.state or new.hash is distinct from old.hash then
+    new.updated := clock_timestamp();
+  end if;
+  return new;
+end $$;
+create or replace trigger timestamp_job before insert or update on jobs
+  for each row execute function stamp();
+create or replace function journal() returns trigger language plpgsql as $$
+begin
+  if tg_op = 'INSERT' or new.state <> old.state or new.hash is distinct from old.hash then
+    insert into transitions(scope,id,slot,at,state,detail) values
+      (new.scope,new.id,new.slot,new.updated,new.state,coalesce(new.error,new.detail));
+  end if;
+  return new;
+end $$;
+create or replace trigger transition after insert or update on jobs
+  for each row execute function journal();
+create table if not exists outbox(
+  signer text primary key, scope text not null, id text, slot bigint,
+  nonce int not null, raw text not null, hash text not null,
+  bumps int not null default 0, created timestamptz not null default now(),
+  lease uuid, retry_at timestamptz not null default now(),
+  foreign key(scope,id,slot) references jobs(scope,id,slot)
+);`;
+
+export function database() {
+  const local = fileURLToPath(new URL("../.state", import.meta.url));
+  const pool = new pg.Pool({
+    ...(process.env.DATABASE_URL
+      ? { connectionString: process.env.DATABASE_URL }
+      : { host: process.env.PGHOST || local, user: "relayloom", database: "postgres", port: 55438 }),
+    max: 12,
+    connectionTimeoutMillis: 5000,
+    statement_timeout: 10000,
+    idle_in_transaction_session_timeout: 30000,
+  });
+  pool.on("error", () => console.error(JSON.stringify({ event: "database_connection_lost" })));
+  return pool;
+}
+
+export const finalStates = "('revoked','expired','orphaned','confirmed','finalized')";
+
+export class Store {
+  readonly instance = randomUUID();
+  constructor(
+    readonly pool: pg.Pool,
+    readonly scope: string,
+    readonly signer: string,
+  ) {}
+
+  async transaction<T>(handler: (tx: PoolClient) => Promise<T>) {
+    const tx = await this.pool.connect();
+    try {
+      await tx.query("begin");
+      const result = await handler(tx);
+      await tx.query("commit");
+      return result;
+    } catch (error) {
+      await tx.query("rollback").catch(() => undefined);
+      throw error;
+    } finally {
+      tx.release();
+    }
+  }
+  async migrate() {
+    await this.transaction(async (tx) => {
+      await tx.query("select pg_advisory_xact_lock(16357912)");
+      await tx.query(schema);
+    });
+  }
+  async heartbeat() {
+    await this.pool.query(
+      `insert into workers values($1,$2,now())
+      on conflict(instance) do update set seen=now()`,
+      [this.scope, this.instance],
+    );
+  }
+
+  async lease(now: number): Promise<Lease | undefined> {
+    const result = await this.pool.query(
+      `
+      with selected as (
+        select id,slot from jobs where scope=$1 and slot <= $2 and retry_at <= now()
+        and state in ('scheduled','retry','waiting','simulating')
+        and not exists(select from outbox where signer=$3)
+        order by retry_at,slot,id for update skip locked limit 1
+      )
+      update jobs j set lease=$4, retry_at=now()+interval '60 seconds',
+        state='simulating',error=null,detail='Checking eligibility and gas'
+      from selected s where j.scope=$1 and j.id=s.id and j.slot=s.slot
+      returning j.id,j.slot::float8,j.owner,j.lease,j.attempts`,
+      [this.scope, now, this.signer, randomUUID()],
+    );
+    return result.rows[0];
+  }
+
+  async release(
+    item: Lease,
+    state: "scheduled" | "expired" | "revoked" | "waiting" | "retry" | "dead",
+    detail: string,
+    delay: number,
+  ) {
+    const failure = state === "retry" || state === "dead";
+    await this.pool.query(
+      `update jobs set state=$5,lease=null,
+      error=$6, detail=$7, retry_at=now()+$8*interval '1 second',attempts=attempts+$9
+      where scope=$1 and id=$2 and slot=$3 and lease=$4`,
+      [
+        this.scope,
+        item.id,
+        item.slot,
+        item.lease,
+        state,
+        failure ? detail : null,
+        detail,
+        delay,
+        failure ? 1 : 0,
+      ],
+    );
+  }
+
+  async reserve(
+    item: Lease,
+    prepare: () => Promise<Pick<Intent, "raw" | "hash" | "nonce">>,
+    start: number,
+  ) {
+    return this.transaction(async (tx) => {
+      const key = [this.scope, item.id, item.slot, item.lease];
+      // The lock covers nonce acquisition and durable reservation, never broadcast.
+      const lock = await tx.query("select pg_try_advisory_xact_lock(hashtextextended($1, 0)) as ok", [
+        this.signer,
+      ]);
+      if (!lock.rows[0].ok) return false;
+      if ((await tx.query("select from outbox where signer=$1", [this.signer])).rowCount) return false;
+      const current = await tx.query(
+        `select from jobs where scope=$1 and id=$2 and slot=$3
+        and lease=$4 and retry_at>now() for update`,
+        key,
+      );
+      if (!current.rowCount) return false;
+      const intent = await prepare();
+      const result = await tx.query(
+        `insert into outbox(scope,id,slot,signer,nonce,raw,hash)
+        values($1,$2,$3,$4,$5,$6,$7) on conflict(signer) do nothing`,
+        [this.scope, item.id, item.slot, this.signer, intent.nonce, intent.raw, intent.hash],
+      );
+      if (!result.rowCount) return false;
+      await tx.query(
+        `update jobs set state='ready',lease=null,attempts=attempts+1,hash=$5,
+        detail=$5, prepare_ms=$6 where scope=$1 and id=$2 and slot=$3 and lease=$4`,
+        [...key, intent.hash, Math.round(performance.now() - start)],
+      );
+      return true;
+    });
+  }
+
+  async takeIntent(): Promise<Intent | undefined> {
+    const r = await this.pool.query(
+      `update outbox set lease=$3,retry_at=now()+interval '60 seconds'
+      where signer=$1 and scope=$2 and retry_at<=now()
+      returning id,slot::float8,nonce,raw,hash,bumps,lease,
+        extract(epoch from now()-created)::float8 as age`,
+      [this.signer, this.scope, randomUUID()],
+    );
+    return r.rows[0];
+  }
+
+  /** Fence every outbox mutation. A newer lease or canonical event always wins. */
+  async settle(
+    item: Intent,
+    state: "pending" | "replaced" | "reconciling" | "retry" | "mined",
+    detail: string,
+    replacement?: Pick<Intent, "raw" | "hash">,
+  ) {
+    return this.transaction(async (tx) => {
+      const key = [this.signer, this.scope, item.lease];
+      const done = state === "mined" || state === "retry";
+      const result = await tx.query(
+        done
+          ? `delete from outbox where signer=$1 and scope=$2 and lease=$3`
+          : replacement
+            ? `update outbox set raw=$4,hash=$5,bumps=bumps+1,created=now(),retry_at=now(),lease=null
+            where signer=$1 and scope=$2 and lease=$3`
+            : `update outbox set retry_at=now()+interval '2 seconds',lease=null
+            where signer=$1 and scope=$2 and lease=$3`,
+        replacement ? [...key, replacement.raw, replacement.hash] : key,
+      );
+      if (!result.rowCount || state === "mined") return;
+      await tx.query(
+        `update jobs set state=case when $4='retry' and attempts>=6 then 'dead' else $4 end,
+        error=case when $4 in ('retry','reconciling') then $5 end, detail=$5,hash=$6,
+        retry_at=now()+least(60,power(2,least(attempts,6)))*interval '1 second'
+        where scope=$1 and id=$2 and slot=$3 and state not in ${finalStates}`,
+        [this.scope, item.id, item.slot, state, detail, replacement?.hash ?? item.hash],
+      );
+    });
+  }
+
+  async status(head: number, owner?: Address) {
+    const stats = await this.pool.query<
+      Pick<Status, "queued" | "pending" | "dead" | "retries" | "workers" | "latencyMs">
+    >(
+      `
+      select count(*) filter(where state in ('scheduled','waiting','simulating','retry'))::int queued,
+        count(*) filter(where state in ('ready','pending','replaced','reconciling'))::int pending,
+        count(*) filter(where state='dead')::int dead,
+        coalesce(sum(greatest(0,attempts-1)),0)::int retries,round(avg(prepare_ms))::int "latencyMs",
+        (select count(*)::int from workers where scope=$1 and seen>now()-interval '30 seconds') workers
+      from jobs where scope=$1`,
+      [this.scope],
+    );
+    const result = await this.pool.query<Job>(
+      `select j.id,j.slot::float8,j.owner,j.state,j.hash,
+      j.attempts,j.error,j.updated "updatedAt",j.gas::text "gasUsed",
+      greatest(0,$2::bigint-j.height+1)::int confirmations,
+      (select json_agg(t order by seq) from
+        (select state,at,detail,seq from transitions where scope=$1 and id=j.id and slot=j.slot
+        order by seq desc limit 32) t) history
+      from jobs j where scope=$1 and ($3::text is null or lower(j.owner)=lower($3))
+      order by updated desc,id,slot desc limit 100`,
+      [this.scope, head, owner],
+    );
+    return { ...stats.rows[0]!, jobs: result.rows };
+  }
+}
