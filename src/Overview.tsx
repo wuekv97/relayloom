@@ -2,7 +2,7 @@ import { ArrowDownLeft, ArrowUpRight, ChevronLeft, ChevronRight } from "lucide-r
 import { useState } from "react";
 import type { Status } from "../engine/src/types";
 import type { Money } from "./Actions";
-import { cadence, description, type Rule, type Snapshot, timestamp, total } from "./console";
+import { cadence, description, type Rule, type Snapshot, timestamp, total, utcParts } from "./console";
 import { DisplayNumber } from "./DisplayNumber";
 import { decimal, short } from "./network";
 
@@ -29,7 +29,7 @@ function Bank({ m, inspect }: { m: Snapshot; inspect: (rule: Rule) => void }) {
 
   const scheduled = rule && ["Active", "Waiting"].includes(rule.status);
   const remaining = scheduled ? ((rule.p.limit - rule.spent) * 10000n) / rule.p.limit : 0n;
-  const [date, time] = scheduled ? timestamp(rule.next, true).split(", ") : [];
+  const [date, time] = scheduled ? utcParts(rule.next, true) : [];
   const amount = rule ? total(rule.p) : 0n;
   return (
     <section className="bank">

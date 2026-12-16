@@ -26,21 +26,30 @@ export function cadence(seconds: bigint) {
       return "Every " + (seconds === unit ? name : String(seconds / unit) + " " + name + "s");
   }
 }
-export function timestamp(t: bigint | number, full = false) {
-  if (!t) return "—";
+// Keep the clock and calendar separate. Locales may join them with words
+// or punctuation, even when the requested locale is the same.
+export function utcParts(t: bigint | number, full = false): [string, string?] {
+  if (!t) return ["—"];
   const date = new Date(Number(t) * 1000);
-  return Number.isNaN(date.valueOf())
-    ? "Outside date range"
-    : date.toLocaleString("en-GB", {
-        timeZone: "UTC",
-        day: "2-digit",
-        year: full ? "numeric" : undefined,
-        month: "short",
-        hour: "2-digit",
-        minute: "2-digit",
-        second: "2-digit",
-        hour12: false,
-      });
+  if (Number.isNaN(date.valueOf())) return ["Outside date range"];
+  return [
+    date.toLocaleDateString("en-GB", {
+      timeZone: "UTC",
+      day: "2-digit",
+      year: full ? "numeric" : undefined,
+      month: "short",
+    }),
+    date.toLocaleTimeString("en-GB", {
+      timeZone: "UTC",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hourCycle: "h23",
+    }),
+  ];
+}
+export function timestamp(t: bigint | number, full = false) {
+  return utcParts(t, full).join(", ");
 }
 export function source(d: Deployment) {
   const net = network(d.chainId, 31338, Number(import.meta.env.VITE_ANVIL_PORT ?? 8546), d.rpc);
