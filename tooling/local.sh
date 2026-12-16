@@ -46,7 +46,8 @@ web_pid=
 worker_pid=
 anvil_pid=
 cleanup() {
-  trap - EXIT INT TERM
+  trap - EXIT
+  trap '' HUP INT TERM
   set +e
   for pid in "${web_pid:-}" "${worker_pid:-}" "${anvil_pid:-}"; do
     if [[ -n $pid ]]; then
@@ -73,6 +74,7 @@ cleanup() {
   rmdir .local/demo.lock
 }
 trap cleanup EXIT
+trap 'exit 129' HUP
 trap 'exit 130' INT
 trap 'exit 143' TERM
 printf '%s\n' "$root" > .local/demo.lock/state
