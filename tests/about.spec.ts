@@ -11,6 +11,7 @@ for (const [width, height] of [
     await page.setViewportSize({ width, height });
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.goto("/about.html");
+    await expect(page).toHaveTitle("Relayloom");
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Recurring token payments.");
     const motion = page.getByRole("button", { name: "Play sequence" });
     await expect(motion).toBeVisible();
@@ -18,8 +19,22 @@ for (const [width, height] of [
     await expect(selected).toHaveAttribute("aria-pressed", "true");
     await page.evaluate(() => document.fonts.ready);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
-    if (process.env.CAPTURE === "1")
+    const levels = await page
+      .locator(".bank-bars .vu")
+      .evaluateAll((bars) => bars.map((bar) => bar.getBoundingClientRect().height));
+    expect(levels).toHaveLength(8);
+    expect(Math.min(...levels)).toBeGreaterThan(45);
+    if (process.env.CAPTURE === "1") {
       await page.screenshot({ path: "portfolio-assets/about-" + width + ".png" });
+      for (const [section, image] of [
+        ["#simulator", "mixer"],
+        ["#faq", "manual"],
+      ]) {
+        await page.locator(section).evaluate((el) => el.scrollIntoView({ block: "center" }));
+        await page.screenshot({ path: `portfolio-assets/${image}-${width}.png` });
+      }
+      await page.evaluate(() => window.scrollTo(0, 0));
+    }
     await motion.click();
     await expect(selected).toHaveAttribute("aria-pressed", "false");
     await expect(page.getByRole("button", { name: "Inspect week 4" })).toHaveAttribute(
@@ -37,6 +52,7 @@ for (const [width, height] of [
     expect(errors).toEqual([]);
     await page.getByRole("main").getByRole("link", { name: "Launch console" }).click();
     await expect(page).toHaveURL("/");
+    await expect(page).toHaveTitle("Overview · Relayloom");
   });
 }
 test("Rule simulator applies pre-payment threshold, spending cap, balance and time limit", async ({
@@ -95,4 +111,44 @@ test("Week keys and amount dial share the payment simulator's limits", async ({ 
   await page.getByRole("button", { name: "Reset" }).click();
   await expect(dial).toHaveValue("250");
   await expect(status).toHaveText("Week 5. 250 dUSD paid. Balance 750 dUSD.");
+});
+
+test("Mixer selects a week on both devices and exports the eight closing balances", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/about.html#simulator");
+  await page.getByRole("button", { name: /^W7,/ }).click();
+  await expect(page.getByRole("button", { name: "Inspect week 7" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(page.locator(".scrub")).toContainText("On hold");
+  await page.getByRole("slider", { name: "Spending cap" }).press("End");
+  await expect(page.locator(".scrub")).toContainText("250 paid");
+  await expect(page.locator(".scrub")).toContainText("Bal 250");
+  const file = page.waitForEvent("download");
+  await page.getByRole("link", { name: "Export CSV" }).click();
+  const csv = await file;
+  expect(csv.suggestedFilename()).toBe("relayloom-schedule.csv");
+  const content = await (await csv.createReadStream()).toArray();
+  const lines = Buffer.concat(content).toString().trim().split(/\r?\n/);
+  expect(lines).toHaveLength(9);
+  expect(lines[7]).toBe("7,500,250,250");
+  expect(lines[8]).toBe("8,250,250,0");
+  await page.getByRole("button", { name: "Play preview" }).click();
+  await expect(page.getByRole("button", { name: /^W8,/ })).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "Pause preview" }).click();
+});
+test("The illustrated manual turns in both directions and links to the console", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/about.html#faq");
+  const current = page.locator(".chapters [aria-pressed=true]");
+  await expect(page.locator("#page svg.manual-diagram")).toBeVisible();
+  await page.getByRole("button", { name: "Previous page" }).click();
+  await expect(current).toContainText("Can I change");
+  await page.getByRole("button", { name: "Which wallets can I connect?" }).click();
+  await expect(page.locator("#page")).toContainText("wallet detected in your browser");
+  await page.getByRole("button", { name: "Next page" }).click();
+  await expect(page.locator("#page")).toContainText("Only you can withdraw");
+  await page.getByRole("link", { name: "Open console" }).click();
+  await expect(page).toHaveURL("/");
 });

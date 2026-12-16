@@ -78,8 +78,7 @@ nav,
 .banks,
 footer,
 .presets,
-.intent,
-.wallet-banner {
+.intent {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -286,24 +285,6 @@ dialog header button:hover {
 .wallet:hover {
   background: #41423e;
   border-color: #282929;
-}
-.identicon {
-  width: 15px;
-  height: 15px;
-  display: inline-block;
-  background: repeating-linear-gradient(90deg, #ff6336 0 3px, transparent 3px 4px);
-  clip-path: polygon(
-    0 100%,
-    0 35%,
-    22% 35%,
-    22% 0,
-    48% 0,
-    48% 50%,
-    72% 50%,
-    72% 15%,
-    100% 15%,
-    100% 100%
-  );
 }
 main {
   margin-top: 36px;
@@ -1257,30 +1238,6 @@ dialog .job > span:nth-child(2),
 dialog .job > span:nth-child(3) {
   display: none;
 }
-.wallet-banner {
-  border: 1px solid var(--line);
-  border-radius: 7px;
-  padding: 18px 14px;
-  font-size: 16px;
-  font-weight: 560;
-  background: linear-gradient(120deg, #eeede7, #deded4);
-}
-.wallet-banner img {
-  width: 32px;
-}
-.wallet-banner:after {
-  content: "";
-  height: 17px;
-  width: 89px;
-  background: repeating-linear-gradient(
-    90deg,
-    #aaa99f 0 1px,
-    #76756d 1px 3px,
-    #edede5 3px 4px,
-    transparent 4px 7px
-  );
-  margin-left: auto;
-}
 .targets,
 .fields {
   display: flex;
@@ -2200,4 +2157,301 @@ dialog .actions .cta {
   .monitor .monitor-name b {
     font-size: 13px;
   }
+}
+/* Address-bound wallet connection and account display. */
+dialog:has(.provider-picker, .account-view) {
+  width: min(94%, 458px);
+}
+.wallet .fingerprint {
+  color: #ff9157;
+  width: 18px;
+  height: 18px;
+}
+.address-row,
+.provider-key,
+.wallet-screen,
+.account-screen,
+.no-wallet,
+.socket,
+.signer-line {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.wallet-screen,
+.account-screen {
+  padding: 18px 17px;
+  justify-content: space-between;
+}
+.wallet-screen small,
+.account-screen small {
+  display: block;
+  color: #d9d4c7;
+  text-transform: uppercase;
+  letter-spacing: 0.075em;
+  font-size: 10.5px;
+}
+.wallet-screen b {
+  display: block;
+  font-weight: 400;
+  font-size: 17px;
+  margin-top: 3px;
+  letter-spacing: -0.02em;
+  color: #ffad6e;
+}
+.wallet-screen > div:last-child {
+  text-align: right;
+}
+.wallet-screen > div:first-child {
+  max-width: 43%;
+}
+.provider-heading {
+  margin: 18px 0 10px;
+}
+.provider-picker h3 {
+  margin: 18px 0 12px;
+  font-size: 15px;
+  letter-spacing: -0.025em;
+}
+.provider-heading h3 {
+  margin: 0;
+}
+.provider-heading .text {
+  color: #54554f;
+  font-size: 12px;
+  gap: 6px;
+  min-height: 26px;
+}
+.provider-heading .text svg {
+  width: 13px;
+  height: 13px;
+}
+.no-wallet {
+  padding: 16px;
+  border: 1px dashed #c3c0b8;
+  border-radius: 8px;
+  background: #efeee9;
+}
+.no-wallet > svg {
+  color: #6b6b64;
+  stroke-width: 1.55;
+  width: 23px;
+}
+.no-wallet b,
+.provider-key b {
+  font-size: 14px;
+  font-weight: 570;
+  letter-spacing: -0.019em;
+}
+.no-wallet p {
+  margin: 3px 0 0;
+  font-size: 12px;
+}
+.provider-key {
+  margin-bottom: 10px;
+  width: 100%;
+  padding: 12px;
+  background: linear-gradient(165deg, #fffefb, #edebe2);
+  box-shadow:
+    inset 0 1px #fff,
+    0 2px 0 #b6b5ac,
+    0 3px 5px #3636281a;
+  justify-content: start;
+  text-align: left;
+  overflow-wrap: anywhere;
+  min-height: 62px;
+  border-radius: 8px;
+}
+.provider-key:hover {
+  background: #fffcf4;
+}
+.provider-key:active {
+  transform: translateY(2px);
+  box-shadow: none;
+}
+.provider-key > svg {
+  margin-left: auto;
+  color: #5a5951;
+}
+.provider-key small,
+.account-view dd small {
+  display: block;
+  font-weight: 400;
+  font-size: 11.5px;
+  line-height: 1.4;
+  margin-top: 4px;
+}
+.socket {
+  width: 38px;
+  height: 38px;
+  flex-shrink: 0;
+  justify-content: center;
+  border-radius: 6px;
+  border: 1px solid #ccc9bd;
+  background: #f6f5f0;
+}
+.socket svg {
+  width: 20px;
+  height: 20px;
+}
+.local-key {
+  background: linear-gradient(170deg, #40413c, #2e2f2a);
+  border-color: #282923;
+  box-shadow:
+    inset 0 1px #fff3,
+    0 2px 0 #141510,
+    0 4px 5px #36362834;
+  color: #fffefa;
+}
+.local-key:hover {
+  background: #41423e;
+}
+.local-key small,
+.local-key > svg {
+  color: #e0e0d9;
+}
+.local-key .socket {
+  background: #191a16;
+  color: #ff9952;
+  border-color: #1a1b17;
+  box-shadow:
+    0 1px 0 #ffffff35,
+    inset 0 1px 5px #000b;
+}
+.connection-note {
+  margin: 19px 0 0;
+  font-size: 12px;
+  color: #66665d;
+}
+.account-screen > div {
+  min-width: 0;
+}
+.account-screen strong {
+  display: flex;
+  align-items: center;
+  margin-top: 8px;
+  min-height: 36px;
+}
+.account-screen strong svg {
+  height: 36px;
+  max-width: 100%;
+  width: auto;
+  filter: drop-shadow(0 0 3px #ff5b184c);
+}
+.account-screen > .fingerprint {
+  width: 51px;
+  height: 51px;
+  flex-shrink: 0;
+}
+.address-row {
+  padding: 10px 0 0 2px;
+  gap: 7px;
+  justify-content: space-between;
+  font: 12px / 1.5 var(--mono);
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.address-row .copy {
+  width: 30px;
+  flex-shrink: 0;
+}
+.account-view dl {
+  margin: 12px 0;
+}
+.account-view dl > div {
+  padding-block: 12px;
+}
+.account-view dd {
+  font-weight: 525;
+  font-variant-numeric: tabular-nums;
+}
+.account-view .full {
+  margin-top: 20px;
+}
+.signer-line {
+  gap: 9px;
+  color: #4b4c46;
+  font-size: 12px;
+  line-height: 1.45;
+  flex-wrap: wrap;
+  margin: 15px 0;
+}
+.signer-line b {
+  font-weight: 580;
+  color: var(--ink);
+  margin-right: 3px;
+}
+.signer-line .fingerprint {
+  width: 17px;
+  height: 17px;
+  color: #8d3617;
+  flex-shrink: 0;
+}
+.signer-line span:last-child {
+  margin-left: auto;
+}
+@media (max-width: 580px) {
+  .account-view dl > div {
+    display: flex;
+  }
+  .account-view dd {
+    text-align: right;
+    margin: 0;
+  }
+  .wallet-screen,
+  .account-screen {
+    padding: 15px 12px;
+    gap: 7px;
+  }
+  .wallet-screen b {
+    font-size: 15px;
+  }
+  .wallet-screen small,
+  .account-screen small {
+    font-size: 10px;
+  }
+  .account-screen > .fingerprint {
+    width: 42px;
+    height: 42px;
+  }
+  .address-row {
+    font-size: 11px;
+  }
+  .signer-line {
+    gap: 6px;
+    font-size: 11px;
+  }
+  .signer-line span:last-child {
+    margin-left: 23px;
+  }
+}
+@media (max-width: 365px) {
+  .wallet-screen b {
+    font-size: 13px;
+  }
+  .wallet-screen small {
+    font-size: 9px;
+  }
+  .no-wallet {
+    padding: 12px;
+  }
+  .no-wallet > svg {
+    display: none;
+  }
+}
+.gas-amount summary {
+  cursor: pointer;
+  list-style: none;
+  text-decoration: underline dotted #9e9d93;
+  text-underline-offset: 4px;
+}
+.gas-amount summary::-webkit-details-marker {
+  display: none;
+}
+.gas-amount summary:hover {
+  color: var(--red);
+}
+.gas-amount[open] small {
+  margin-top: 8px;
 }

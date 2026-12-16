@@ -23,7 +23,7 @@ for (const [width, height] of viewports) {
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await page.keyboard.press("Enter");
     await expect(page.getByRole("dialog")).toBeVisible({ timeout: 2000 });
-    await page.getByRole("button", { name: "Use demo wallet" }).click();
+    await page.getByRole("button", { name: "Use local wallet" }).click();
     await expect(page.locator("footer")).toBeVisible();
     await page.evaluate(() => document.fonts.ready);
     const issues: string[] = [];
@@ -105,8 +105,6 @@ test("The rule bank switches permissions and opens the selected rule in read-onl
   await page.goto("/");
   const keys = page.locator("button.channel");
   await expect(keys.first()).toHaveAttribute("aria-pressed", "true");
-  await expect(page.locator(".monitor-time b")).toHaveText(/^\d{2}:\d{2}:\d{2}$/);
-  await expect(page.locator(".monitor-time small")).toHaveText(/^\d{2} [A-Za-z]+ \d{4}$/);
   await keys.nth(1).click();
   await expect(keys.first()).toHaveAttribute("aria-pressed", "false");
   await expect(keys.nth(1)).toHaveAttribute("aria-pressed", "true");
@@ -119,5 +117,14 @@ test("The rule bank switches permissions and opens the selected rule in read-onl
   await expect(dialog).toContainText(id);
   await page.keyboard.press("Escape");
   await expect(display).toBeFocused();
+  // Recovery tests leave revoked rules in front of the active schedules on repeat runs.
+  const scheduled = page.locator("button.channel.active, button.channel.waiting");
+  const next = page.getByRole("button", { name: "Next rule bank" });
+  while (!(await scheduled.count()) && (await next.isVisible()) && (await next.isEnabled())) {
+    await next.click();
+  }
+  await scheduled.first().click();
+  await expect(page.locator(".monitor-time b")).toHaveText(/^\d{2}:\d{2}:\d{2}$/);
+  await expect(page.locator(".monitor-time small")).toHaveText(/^\d{2} [A-Za-z]+ \d{4}$/);
   await expect(page.getByRole("button", { name: "Connect wallet" })).toBeVisible();
 });

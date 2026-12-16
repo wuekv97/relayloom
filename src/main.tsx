@@ -8,9 +8,7 @@ import {
   ArrowUpRight,
   CalendarClock,
   ChevronRight,
-  FlaskConical,
   GitFork,
-  Globe,
   ListFilter,
   Plus,
   Repeat2,
@@ -19,16 +17,17 @@ import {
   Wallet,
   Zap,
 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { encodeFunctionData, zeroAddress } from "viem";
 import type { Job } from "../engine/src/types";
 import { Composer, type Money, Scope, Transfer } from "./Actions";
-import { ConsoleNav, CopyValue, type Page } from "./ConsoleNav";
+import { ConsoleNav, type Page } from "./ConsoleNav";
 import { cadence, description, type Rule, type Source, source, timestamp, total } from "./console";
 import { decimal, Modal, message, short, useData, useWallet } from "./network";
 import { Balance, Metrics } from "./Overview";
 import { Developers, Infra, VaultDetails } from "./Tools";
+import { Fingerprint, SignerLine, WalletPanel } from "./Wallet";
 
 type View = "Wallet" | "New automation" | Money | Rule | Job;
 const badge = (status: string) => (
@@ -65,12 +64,19 @@ function Kind({ rule: r }: { rule: Rule }) {
 }
 function App({ s }: { s: Source }) {
   const [page, setPage] = useState<Page>("Overview");
+  useEffect(() => {
+    document.title = page + " · Relayloom";
+  }, [page]);
   const [modal, setModal] = useState<View>();
   const [filter, setFilter] = useState("All states");
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<"ascending" | "descending">("ascending");
   const [revision, setRevision] = useState(0);
-  const w = useWallet(s.net, () => setRevision((x) => x + 1));
+  const w = useWallet(
+    s.net,
+    () => setRevision((x) => x + 1),
+    () => setModal((current) => (current ? "Wallet" : undefined)),
+  );
   const owner = w.address ?? (s.net.demo ? s.d.owner : zeroAddress);
   const { data: m, refresh, failure } = useData(() => s.load(owner), owner, 4200, revision);
   const telemetry = useData(() => s.observe(owner), owner, 2800);
@@ -145,14 +151,19 @@ function App({ s }: { s: Source }) {
             <i />
             {s.net.chain.name}
           </button>
-          <button className="wallet" onClick={() => open("Wallet")}>
-            {w.address ? <span className="identicon" /> : <Wallet />}
+          <button className="wallet" title={w.providerName} onClick={() => open("Wallet")}>
+            {w.address ? <Fingerprint address={w.address} /> : <Wallet />}
             {w.address ? short(w.address) : "Connect wallet"}
           </button>
         </div>
       </ConsoleNav>
       <main>
         <h1 className="sr">{page}</h1>
+        {w.interruption && !modal && (
+          <p role="alert">
+            {w.interruption} <button onClick={() => open("Wallet")}>Reconnect</button>
+          </p>
+        )}
         {!overview && (
           <div className="row title">
             <div>
@@ -388,61 +399,10 @@ function App({ s }: { s: Source }) {
           busy={!!w.pending}
         >
           {modal === "Wallet" ? (
-            connected ? (
-              <>
-                <div className="wallet-banner">
-                  <img src="/mark.svg" alt="" />
-                  {s.net.chain.name}
-                </div>
-                <p className="hash copyline">
-                  {owner}
-                  <CopyValue value={owner} label="address" />
-                </p>
-                <button
-                  className="full"
-                  onClick={() => {
-                    w.disconnect();
-                    setModal(undefined);
-                  }}
-                >
-                  Disconnect
-                </button>
-              </>
-            ) : (
-              <>
-                <div className="wallet-banner">
-                  <img src="/mark.svg" alt="" />
-                  {s.net.chain.name}
-                </div>
-                <p>
-                  {s.net.demo
-                    ? "Use the built-in wallet or connect your own. The local network uses test tokens only."
-                    : "Connect your browser wallet to " +
-                      s.net.chain.name +
-                      ". This network uses test tokens only."}
-                </p>
-                {s.net.demo && (
-                  <button
-                    className="cta full"
-                    onClick={async () => {
-                      if (await w.connect(false)) setModal(undefined);
-                    }}
-                  >
-                    <FlaskConical />
-                    Use demo wallet
-                  </button>
-                )}
-                <button
-                  className="full"
-                  onClick={async () => {
-                    if (await w.connect(true)) setModal(undefined);
-                  }}
-                >
-                  <Globe />
-                  Browser wallet
-                </button>
-              </>
-            )
+            <>
+              {w.interruption && <p role="alert">{w.interruption}</p>}
+              <WalletPanel s={s} w={w} m={failure ? undefined : m} close={() => setModal(undefined)} />
+            </>
           ) : typeof modal === "string" ? (
             m &&
             (modal === "New automation" ? (
@@ -466,28 +426,31 @@ function App({ s }: { s: Source }) {
                 <p>Vault balance is below the transfer amount or minimum balance.</p>
               )}
               {["Active", "Waiting"].includes(detail.status) && (
-                <button
-                  className="danger full"
-                  disabled={!!w.pending || !!w.notice}
-                  onClick={() =>
-                    connected
-                      ? w.run(() =>
-                          w.send(
-                            s.d.loom,
-                            encodeFunctionData({
-                              abi: loomAbi,
-                              functionName: "revoke",
-                              args: [detail.id],
-                            }),
-                            "revocation",
-                          ),
-                        )
-                      : open("Wallet")
-                  }
-                >
-                  <ShieldCheck />
-                  {connected ? "Revoke permanently" : "Connect to revoke"}
-                </button>
+                <>
+                  <SignerLine s={s} w={w} />
+                  <button
+                    className="danger full"
+                    disabled={!!w.pending || !!w.notice}
+                    onClick={() =>
+                      connected
+                        ? w.run(() =>
+                            w.send(
+                              s.d.loom,
+                              encodeFunctionData({
+                                abi: loomAbi,
+                                functionName: "revoke",
+                                args: [detail.id],
+                              }),
+                              "revocation",
+                            ),
+                          )
+                        : open("Wallet")
+                    }
+                  >
+                    <ShieldCheck />
+                    {connected ? "Revoke permanently" : "Connect to revoke"}
+                  </button>
+                </>
               )}
               <h3>Execution history</h3>
               {!jobs.some((j) => j.id === detail.id) && (

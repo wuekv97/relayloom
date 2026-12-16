@@ -1,11 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef } from "react";
 import { DisplayNumber } from "./DisplayNumber";
+import { payment, type Sequence, type Transport, weeks } from "./Schedule";
 import "./sequencer.css";
 
-const weeks = Array.from({ length: 8 }, (_, i) => i + 1);
 const ticks = Array.from({ length: 39 }, (_, i) => i - 19);
-
-export const payment = { min: 25, max: 500, step: 25 };
 
 function Dial({ amount, setAmount }: { amount: number; setAmount: (value: number) => void }) {
   const grip = useRef<{ amount: number; x: number; y: number; id: number } | null>(null);
@@ -78,35 +76,19 @@ function Dial({ amount, setAmount }: { amount: number; setAmount: (value: number
 export function Sequencer({
   amount,
   setAmount,
-  paid,
+  sequence,
+  transport,
 }: {
   amount: number;
   setAmount: (value: number) => void;
-  paid: number;
+  sequence: Sequence;
+  transport: Transport;
 }) {
-  const box = useRef<HTMLElement>(null);
-  const [week, setWeek] = useState(3);
-  const [playing, setPlaying] = useState(() => !matchMedia("(prefers-reduced-motion: reduce)").matches);
-  const [visible, setVisible] = useState(false);
-  useEffect(() => {
-    const observer = new IntersectionObserver(([entry]) => setVisible(entry.isIntersecting));
-    if (box.current) observer.observe(box.current);
-    const media = matchMedia("(prefers-reduced-motion: reduce)");
-    const pause = () => setPlaying(false);
-    media.addEventListener("change", pause);
-    return () => {
-      observer.disconnect();
-      media.removeEventListener("change", pause);
-    };
-  }, []);
-  useEffect(() => {
-    if (!playing || !visible) return;
-    const id = window.setInterval(() => setWeek((w) => (w % weeks.length) + 1), 1650);
-    return () => window.clearInterval(id);
-  }, [playing, visible]);
-  const remaining = (2000 - Math.min(paid, week) * amount).toLocaleString("en-US");
+  const { week, playing, choose, toggle } = transport;
+  const { paid, timeline } = sequence;
+  const remaining = timeline[week - 1].balance.toLocaleString("en-US");
   return (
-    <figure className="instrument" ref={box} aria-label="Eight-week payment preview">
+    <figure className="instrument" aria-label="Eight-week payment preview">
       <div className="hardware">
         <div className="faceplate">
           <div className="silk" aria-hidden="true">
@@ -154,10 +136,7 @@ export function Sequencer({
                 title={`Week ${w} · ${w <= paid ? amount + " dUSD" : "No payment"}`}
                 aria-pressed={week === w}
                 data-enabled={w <= paid}
-                onClick={() => {
-                  setPlaying(false);
-                  setWeek(w);
-                }}
+                onClick={() => choose(w)}
               >
                 <span>
                   <i />
@@ -170,7 +149,7 @@ export function Sequencer({
               className="pad transport"
               aria-label={playing ? "Pause sequence" : "Play sequence"}
               title={playing ? "Pause sequence" : "Play sequence"}
-              onClick={() => setPlaying(!playing)}
+              onClick={toggle}
             >
               <span>
                 <svg aria-hidden="true" viewBox="0 0 24 24">

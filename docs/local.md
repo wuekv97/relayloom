@@ -10,7 +10,9 @@ npm ci
 npm run local
 ```
 
-Open [the dashboard](http://127.0.0.1:5174) when the launcher announces readiness. Use **Connect wallet** and **Use demo wallet**. No extension, private key or external testnet account is needed. The development node has unlocked accounts, so keep its listeners on loopback and use an isolated browser profile. These accounts must never hold anything of value.
+Open [the dashboard](http://127.0.0.1:5174) when the launcher announces readiness. Use **Connect wallet** and **Use local wallet**. No extension, private key or external testnet account is needed. The development node has unlocked accounts, so keep its listeners on loopback and use an isolated browser profile. These accounts must never hold anything of value.
+
+The wallet picker lists providers announced by browser extensions. It requests account access only after you select one. The local wallet option uses an unlocked account and appears only on a loopback host running the Anvil profile. Open the account panel to copy the full address, check the selected network or inspect the exact gas balance. Switching account or chain ends the current session. Reconnect to load the new account.
 
 ## What starts
 

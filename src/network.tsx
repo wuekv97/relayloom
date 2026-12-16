@@ -1,5 +1,5 @@
 import { X } from "lucide-react";
-import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import {
   type Address,
   BaseError,
@@ -9,11 +9,14 @@ import {
   defineChain,
   type EIP1193Provider,
   formatUnits,
+  getAddress,
   type Hex,
   http,
   parseUnits,
+  zeroAddress,
 } from "viem";
 import { arbitrumSepolia, baseSepolia } from "viem/chains";
+import type { WalletOption } from "./providers";
 
 declare global {
   interface Window {
@@ -59,81 +62,143 @@ export const message = (e: unknown) =>
     : e instanceof Error
       ? e.message
       : "Request failed. Check your connection.";
-export function useWallet(net: Network, refresh: () => void) {
+type Session = { address: Address; source: WalletOption | "local" };
+
+export function useWallet(net: Network, refresh: () => void, onChange: () => void) {
   const { client, chain, demo } = net;
-  const [address, setAddress] = useState<Address>();
-  const [injected, setInjected] = useState(false);
+  const [session, setSession] = useState<Session>();
+  const current = useRef<Session | undefined>(undefined);
+  const [interruption, setInterruption] = useState("");
   const [pending, setPending] = useState("");
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [hash, setHash] = useState<Hex>();
+  const address = session?.address;
+  const source = session?.source;
+  const providerName = source === "local" ? "Local wallet" : source?.name;
   function clear() {
     setError("");
     setNotice("");
     setHash(undefined);
   }
   function disconnect() {
-    setAddress(undefined);
-    setInjected(false);
+    current.current = undefined;
+    setSession(undefined);
+    setInterruption("");
     clear();
   }
-  useEffect(() => {
-    const provider = window.ethereum;
-    if (!provider || !injected) return;
-    const reset = () => {
-      setAddress(undefined);
-      setInjected(false);
-      setError("Wallet changed. Reconnect to continue.");
+  function interrupt(reason: string) {
+    if (!session || current.current !== session) return;
+    disconnect();
+    setInterruption(reason + " Reconnect to continue.");
+    onChange();
+  }
+  // An operation may outlive a React render. Invalidate the selected signer
+  // synchronously before re-rendering to prevent e.g. a second approval step.
+  const providerChanged = useEffectEvent((reason: string) => interrupt(reason));
+  useLayoutEffect(() => {
+    if (!session || session.source === "local") return;
+    const provider = session.source.provider;
+    const accounts = (addresses: readonly string[]) => {
+      if (addresses[0]?.toLowerCase() !== session.address.toLowerCase())
+        providerChanged("Wallet account changed.");
     };
-    provider.on("accountsChanged", reset);
-    provider.on("chainChanged", reset);
+    const network = (id: string) => {
+      if (Number(id) !== chain.id) providerChanged("Wallet network changed.");
+    };
+    const lost = () => providerChanged("Wallet disconnected.");
+    provider.on("accountsChanged", accounts);
+    provider.on("chainChanged", network);
+    provider.on("disconnect", lost);
     return () => {
-      provider.removeListener("accountsChanged", reset);
-      provider.removeListener("chainChanged", reset);
+      provider.removeListener("accountsChanged", accounts);
+      provider.removeListener("chainChanged", network);
+      provider.removeListener("disconnect", lost);
     };
-  }, [injected]);
-  async function connect(browser: boolean) {
+  }, [session, chain.id]);
+  async function connect(choice: WalletOption | "local", signal: AbortSignal, localOwner: Address) {
     clear();
+    setInterruption("");
     try {
-      if (!browser && !demo) throw Error("Demo signing requires a local chain and loopback origin.");
-      if (browser && !window.ethereum)
-        throw Error("No browser wallet detected. Install an EIP-1193 wallet.");
+      if (choice === "local" && !demo)
+        throw Error("Local signing is only available on a loopback chain.");
       const wallet = createWalletClient({
         chain,
-        transport: browser ? custom(window.ethereum!) : http(chain.rpcUrls.default.http[0]),
+        transport:
+          choice === "local"
+            ? http(chain.rpcUrls.default.http[0])
+            : custom(choice.provider, { retryCount: 0 }),
       });
-      const [account] = browser ? await wallet.requestAddresses() : await wallet.getAddresses();
-      if (!account) throw Error("Wallet returned no accounts.");
-      if ((await wallet.getChainId()) !== chain.id) await wallet.switchChain({ id: chain.id });
-      if ((await wallet.getChainId()) !== chain.id)
-        throw Error("Switch your wallet to " + chain.name + ".");
-      setInjected(browser);
-      setAddress(account);
+      const [account] =
+        choice === "local" ? await wallet.getAddresses() : await wallet.requestAddresses();
+      if (!account || account === zeroAddress) throw Error("Wallet returned no accounts.");
+      if (signal.aborted) return false;
+      const selected = getAddress(account);
+      if (choice === "local" && selected.toLowerCase() !== localOwner.toLowerCase())
+        throw Error("Local signing account does not match the selected vault.");
+      if ((await wallet.getChainId()) !== chain.id) {
+        if (choice === "local") throw Error("Unexpected local network.");
+        if (signal.aborted) return false;
+        await wallet.switchChain({ id: chain.id });
+      }
+      if (signal.aborted) return false;
+      const [walletChain, publicChain, [active]] = await Promise.all([
+        wallet.getChainId(),
+        client.getChainId(),
+        wallet.getAddresses(),
+      ]);
+      if (walletChain !== chain.id || publicChain !== chain.id)
+        throw Error("Check your connection to " + chain.name + ".");
+      if (active?.toLowerCase() !== selected.toLowerCase())
+        throw Error("Wallet account changed. Connect again.");
+      if (signal.aborted) return false;
+      const next = { address: selected, source: choice };
+      current.current = next;
+      setSession(next);
+      refresh();
       return true;
     } catch (e) {
-      setError(message(e));
+      if (!signal.aborted) setError(message(e));
       return false;
     }
   }
-  function signer() {
-    if (!address || (!injected && !demo)) throw Error("Connect a wallet to continue.");
-    return createWalletClient({
+  async function signer() {
+    if (!session || session !== current.current) throw Error("Connect a wallet to continue.");
+    const { source, address } = session;
+    if (source === "local" && !demo) throw Error("Local signer unavailable.");
+    const wallet = createWalletClient({
       chain,
       account: address,
-      transport: injected ? custom(window.ethereum!) : http(chain.rpcUrls.default.http[0]),
+      transport:
+        source === "local"
+          ? http(chain.rpcUrls.default.http[0])
+          : custom(source.provider, { retryCount: 0 }),
     });
+    const [walletChain, publicChain, [account]] = await Promise.all([
+      wallet.getChainId(),
+      client.getChainId(),
+      wallet.getAddresses(),
+    ]);
+    if (session !== current.current) throw Error("The wallet session ended.");
+    if (walletChain !== chain.id || publicChain !== chain.id) {
+      interrupt("Wallet network changed.");
+      throw Error("Switch your wallet to " + chain.name + ".");
+    }
+    if (account?.toLowerCase() !== address.toLowerCase()) {
+      interrupt("Wallet account changed.");
+      throw Error("Check your active account.");
+    }
+    return wallet;
   }
   async function send(to: Address, data: Hex, label: string) {
-    const wallet = signer();
-    if ((await wallet.getChainId()) !== chain.id || (await client.getChainId()) !== chain.id)
-      throw Error("Switch your wallet to " + chain.name + ".");
+    const wallet = await signer();
     const request = { account: wallet.account.address, to, data };
     setHash(undefined);
     setPending("Simulating " + label + "…");
     await client.call(request);
     const gas = await client.estimateGas(request);
     setPending("Confirm " + label + " in wallet…");
-    const tx = await wallet.sendTransaction({ ...request, gas: (gas * 12n) / 10n + 50000n });
+    const tx = await (await signer()).sendTransaction({ ...request, gas: (gas * 12n) / 10n + 50000n });
     setHash(tx);
     setPending("Pending " + label + " · " + short(tx));
     let superseded = false;
@@ -185,7 +250,22 @@ export function useWallet(net: Network, refresh: () => void) {
       )}
     </div>
   );
-  return { address, connect, disconnect, run, send, clear, pending, setPending, status, notice, signer };
+  return {
+    address,
+    source,
+    providerName,
+    interruption,
+    connect,
+    disconnect,
+    run,
+    send,
+    clear,
+    pending,
+    setPending,
+    status,
+    notice,
+    signer,
+  };
 }
 export function useData<T>(read: () => Promise<T>, key: string, interval = 6000, revision = 0) {
   const [data, setData] = useState<{ key: string; value: T }>();

@@ -17,9 +17,9 @@ npm ci
 npm run local
 ```
 
-Open [the product page](http://127.0.0.1:5174/about.html) to try an eight-week payment schedule. Drag the dial to set a weekly amount or use the arrow keys. Press a numbered key to see the balance after that week. The sliders below adjust the same schedule. This calculator runs without a wallet. Choose **Launch console** to work with the local vault or [open the console directly](http://127.0.0.1:5174).
+Open [the product page](http://127.0.0.1:5174/about.html) to try an eight-week payment schedule. Drag the dial to set a weekly amount or use the arrow keys. Press a numbered key to see the balance after that week. The mixer shares those eight weeks. Move the faders to see where payments stop and export the projected balances to CSV. No account is needed for the preview. Choose **Launch console** to work with the local vault or [open the console directly](http://127.0.0.1:5174).
 
-The launcher creates an isolated socket-only database and a disposable Anvil chain, deploys and seeds the vault, runs the operator and starts Vite. Choose **Connect wallet** and **Use demo wallet**. The account already has a funded vault. Ctrl+C stops the stack and removes the temporary database. [Local setup](docs/local.md) covers alternate ports and recovery.
+The launcher creates an isolated socket-only database and a disposable Anvil chain, deploys and seeds the vault, runs the operator and starts Vite. Choose **Connect wallet** and **Use local wallet**. The account already has a funded vault. Ctrl+C stops the stack and removes the temporary database. [Local setup](docs/local.md) covers alternate ports and recovery.
 
 1. Open Vault and deposit 500 dUSD. The wallet approves the amount and sends the deposit.
 2. Choose New automation. For a local-only example, enter recipient `0x0000000000000000000000000000000000001234`, amount 125, **Hourly** cadence, total limit 750 and delay 15 seconds. Review the EIP-712 scope and sign.
@@ -71,7 +71,7 @@ npx playwright install chromium
 npm run local -- --test
 ```
 
-The local campaign passed 16 Forge tests, three SDK unit tests, a separate SDK integration, 15 backend tests and 15 browser tests. Forge measured 24/24 Loom branches. Both historical testnet forks passed the contract suite. A local benchmark of 25 distinct payments measured median preparation at 12.25 ms with immediate mining. Polling, transaction inclusion and remote finality are separate costs. [Contract test methodology](docs/contracts-tests.md) and [worker evidence](docs/engine-tests.md) describe scope.
+The local campaign passed 16 Forge tests, three SDK unit tests, a separate SDK integration, 15 backend tests and 19 browser tests. Forge measured 24/24 Loom branches. Both historical testnet forks passed the contract suite. A local benchmark of 25 distinct payments measured median preparation at 12.25 ms with immediate mining. Polling, transaction inclusion and remote finality are separate costs. [Contract test methodology](docs/contracts-tests.md) and [worker evidence](docs/engine-tests.md) describe scope.
 
 ## Deployment and recovery
 

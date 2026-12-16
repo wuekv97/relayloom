@@ -42,17 +42,34 @@ try {
   if ((await deployment.json()).chainId !== 31338) throw Error("Local demonstration only");
   const start = Date.now();
   await page.goto(`${url}/about.html`);
-  const launch = page.getByRole("main").getByRole("link", { name: "Launch console" });
-  await launch.waitFor();
+  const simulator = page.getByRole("link", { name: "Try a schedule" });
+  await simulator.waitFor();
   await page.evaluate(() => document.fonts.ready);
-  await wait(2200);
-  await click("Inspect week 5", 1200);
+  await wait(1900);
+  await click("Inspect week 5", 850);
   const amount = page.getByRole("slider", { name: "Amount dial" });
   await amount.hover();
   await amount.press("ArrowUp");
-  await wait(500);
+  await wait(450);
   await amount.press("ArrowUp");
-  await wait(1500);
+  await wait(900);
+  await simulator.hover();
+  await wait(300);
+  await simulator.click();
+  await wait(1000);
+  const cap = page.getByRole("slider", { name: "Spending cap" });
+  await cap.hover();
+  for (let i = 0; i < 3; i++) {
+    await cap.press("ArrowRight");
+    await wait(250);
+  }
+  await wait(850);
+  await page
+    .locator("footer")
+    .evaluate((footer) => footer.scrollIntoView({ behavior: "smooth", block: "end" }));
+  await wait(1000);
+  await click("Who controls my vault?", 1700);
+  const launch = page.getByRole("contentinfo").getByRole("link", { name: "Open console" });
   await launch.hover();
   await wait(450);
   await launch.click();
@@ -67,7 +84,7 @@ try {
     await wait(1300);
   }
   await click("Connect wallet");
-  await click("Use demo wallet", 2700);
+  await click("Use local wallet", 2700);
   await click("Vault");
   await click("Deposit", 1000);
   await type(page.getByLabel("Amount in dUSD"), "500");

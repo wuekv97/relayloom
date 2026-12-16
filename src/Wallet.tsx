@@ -1,0 +1,224 @@
+import { ArrowRight, Cable, ChevronRight, LogOut, RefreshCw, Wallet } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { type Address, formatEther, keccak256 } from "viem";
+import { CopyValue } from "./ConsoleNav";
+import type { Snapshot, Source } from "./console";
+import { DisplayNumber } from "./DisplayNumber";
+import { decimal, short, useData, type useWallet } from "./network";
+import { useWalletOptions, type WalletOption } from "./providers";
+
+type Connection = ReturnType<typeof useWallet>;
+type WalletProps = { s: Source; w: Connection; close: () => void };
+
+// A compact, mirrored index of the actual address bytes. The full checksummed
+// address stays available beside it for verification and copying.
+export function Fingerprint({ address }: { address: Address }) {
+  const bits = BigInt(keccak256(address));
+  const ribs = Array.from({ length: 28 }, (_, index) => {
+    if (!(bits & (1n << BigInt(index)))) return "";
+    const x = index % 4,
+      y = Math.floor(index / 4);
+    const dot = (col: number) => "M" + col * 4 + " " + y * 4 + "h3v3h-3Z";
+    return dot(x) + (x === 3 ? "" : dot(6 - x));
+  }).join("");
+  return (
+    <svg className="fingerprint" viewBox="0 0 27 27" aria-hidden="true">
+      <path fill="currentColor" d={ribs} />
+    </svg>
+  );
+}
+
+export function SignerLine({ s, w }: { s: Source; w: Connection }) {
+  if (!w.address) return null;
+  return (
+    <div className="signer-line">
+      <Fingerprint address={w.address} />
+      <span>
+        <b>{w.providerName}</b> {short(w.address)}
+      </span>
+      <span>{s.net.chain.name} · Test dUSD</span>
+    </div>
+  );
+}
+
+function Picker({ s, w, close }: WalletProps) {
+  const { options, discover } = useWalletOptions();
+  const [waiting, setWaiting] = useState("");
+  const controller = useRef<AbortController | null>(null);
+  useEffect(() => () => controller.current?.abort(), []);
+  async function choose(option: WalletOption | "local") {
+    if (controller.current || w.pending) return;
+    const request = new AbortController();
+    controller.current = request;
+    setWaiting(option === "local" ? "local" : option.name);
+    if (await w.connect(option, request.signal, s.d.owner)) close();
+    controller.current = null;
+    setWaiting("");
+  }
+  const locked = !!waiting || !!w.pending;
+  return (
+    <div className="provider-picker">
+      <div className="display wallet-screen">
+        <div>
+          <small>Network</small>
+          <b>{s.net.chain.name}</b>
+        </div>
+        <div>
+          <small>Chain ID</small>
+          <b>{s.d.chainId}</b>
+        </div>
+        <div>
+          <small>Test token</small>
+          <b>dUSD</b>
+        </div>
+      </div>
+      <div className="row provider-heading">
+        <h3>Browser wallets</h3>
+        <button className="text" disabled={locked} onClick={discover}>
+          <RefreshCw />
+          Scan again
+        </button>
+      </div>
+      {options.length === 0 ? (
+        <div className="no-wallet" role="status">
+          <Cable />
+          <div>
+            <b>No browser wallet detected</b>
+            <p>Enable your wallet extension, then scan again.</p>
+          </div>
+        </div>
+      ) : (
+        options.map((option) => (
+          <button
+            key={option.id}
+            className="provider-key"
+            disabled={locked}
+            onClick={() => choose(option)}
+          >
+            <span className="socket">
+              <Wallet />
+            </span>
+            <span>
+              <b>{option.name}</b>
+              {option.rdns && <small>{option.rdns}</small>}
+            </span>
+            <ChevronRight />
+          </button>
+        ))
+      )}
+      {s.net.demo && (
+        <>
+          <h3>Local signer</h3>
+          <button
+            className="provider-key local-key"
+            disabled={locked}
+            aria-label="Use local wallet"
+            onClick={() => choose("local")}
+          >
+            <span className="socket">
+              <Fingerprint address={s.d.owner} />
+            </span>
+            <span>
+              <b>Use local wallet</b>
+              <small>{short(s.d.owner)} · Anvil</small>
+            </span>
+            <ArrowRight />
+          </button>
+        </>
+      )}
+      <p className="connection-note" role="status">
+        {waiting
+          ? waiting === "local"
+            ? "Connecting local wallet…"
+            : "Confirm the connection in " + waiting + "…"
+          : "Your wallet may ask to switch networks. No signature is needed."}
+      </p>
+    </div>
+  );
+}
+function Account({ s, w, m, close, address }: { m?: Snapshot; address: Address } & WalletProps) {
+  const gas = useData(async () => {
+    if ((await s.net.client.getChainId()) !== s.d.chainId) throw Error("Check network");
+    return s.net.client.getBalance({ address });
+  }, address);
+  const wallet = m?.owner.toLowerCase() === address.toLowerCase() ? m : undefined;
+  const balance = wallet ? decimal(wallet.wallet, 6, wallet.wallet % 10000n ? 6 : 2) : "—";
+  return (
+    <div className="account-view">
+      <div className="display account-screen">
+        <div>
+          <small>Wallet · Test dUSD</small>
+          {wallet && balance.length <= 15 ? (
+            <strong>
+              <span className="sr">{balance}</span>
+              <DisplayNumber value={balance} />
+            </strong>
+          ) : (
+            <strong className="long-amount">{balance}</strong>
+          )}
+        </div>
+        <Fingerprint address={address} />
+      </div>
+      <div className="address-row">
+        <span>{address}</span>
+        <CopyValue value={address} label="address" />
+      </div>
+      <dl>
+        <div>
+          <dt>Signer</dt>
+          <dd>
+            {w.providerName}
+            {w.source !== "local" && w.source?.rdns && <small>{w.source.rdns}</small>}
+          </dd>
+        </div>
+        <div>
+          <dt>Network</dt>
+          <dd>
+            {s.net.chain.name} · {s.d.chainId}
+          </dd>
+        </div>
+        <div>
+          <dt>Gas balance</dt>
+          <dd>
+            {gas.failure ? (
+              "Unavailable"
+            ) : gas.data === undefined ? (
+              "Reading…"
+            ) : (
+              <details className="gas-amount">
+                <summary data-native-balance title={formatEther(gas.data) + " ETH"}>
+                  {gas.data > 0n && gas.data < 100000000000000n ? "<0.0001" : decimal(gas.data, 18, 4)}{" "}
+                  ETH
+                </summary>
+                <small>{formatEther(gas.data)} ETH</small>
+              </details>
+            )}
+          </dd>
+        </div>
+        <div>
+          <dt>Vault</dt>
+          <dd>
+            {wallet
+              ? wallet.created
+                ? decimal(wallet.balance, 6, wallet.balance % 10000n ? 6 : 2) + " dUSD"
+                : "Not created"
+              : "Unavailable"}
+          </dd>
+        </div>
+      </dl>
+      <button
+        className="full"
+        onClick={() => {
+          w.disconnect();
+          close();
+        }}
+      >
+        <LogOut />
+        Disconnect
+      </button>
+    </div>
+  );
+}
+export function WalletPanel(props: WalletProps & { m?: Snapshot }) {
+  return props.w.address ? <Account {...props} address={props.w.address} /> : <Picker {...props} />;
+}

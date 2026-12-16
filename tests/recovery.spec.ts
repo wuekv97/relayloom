@@ -17,7 +17,7 @@ for (const retry of [false, true]) {
         await page.goto("/");
         await page.locator("footer").waitFor();
         await b("Connect wallet").click();
-        await b("Use demo wallet").click();
+        await b("Use local wallet").click();
         await b("New automation").click();
       };
       await open();

@@ -12,6 +12,7 @@ import { encodeFunctionData, formatUnits, getAddress, zeroAddress } from "viem";
 import { cadence, type Snapshot, type Source, timestamp, total } from "./console";
 import { decimal, message, units, type useWallet } from "./network";
 import { recovery } from "./recovery";
+import { SignerLine } from "./Wallet";
 
 type Props = { s: Source; m: Snapshot; w: ReturnType<typeof useWallet> };
 export type Money = "Deposit" | "Withdraw" | "Mint" | "Create vault";
@@ -58,6 +59,7 @@ export function Transfer({ s, m, w, action }: { action: Money } & Props) {
   }
   return (
     <>
+      <SignerLine s={s} w={w} />
       {create ? (
         <p>
           Register a dUSD vault for your wallet on {s.net.chain.name}. Only your account can withdraw
@@ -78,7 +80,7 @@ export function Transfer({ s, m, w, action }: { action: Money } & Props) {
             <span className="currency-badge">dUSD</span>
             <div className="row">
               <small>
-                {action === "Mint" ? "Limit" : "Available"} · {decimal(max)}
+                {action === "Mint" ? "Limit" : "Available"} · {decimal(max, 6, max % 10000n ? 6 : 2)}
               </small>
               <div className="presets">
                 {[25n, 50n, 100n].map((n) => (
@@ -103,7 +105,7 @@ export function Transfer({ s, m, w, action }: { action: Money } & Props) {
               ? "Approve this exact amount, then confirm the deposit."
               : action === "Withdraw"
                 ? "Unfunded schedules will wait for a top-up."
-                : "Demo tokens have no monetary value."}
+                : "Test tokens have no monetary value."}
           </p>
         </>
       )}
@@ -219,7 +221,7 @@ export function Composer({ s, w, m }: Props) {
   async function resolveGrant(p: Permission, invalidate = false) {
     await w.run(async () => {
       const contract = { address: s.d.loom, abi: loomAbi } as const;
-      const wallet = w.signer();
+      const wallet = await w.signer();
       if (
         wallet.account.address.toLowerCase() !== p.owner.toLowerCase() ||
         (await wallet.getChainId()) !== s.d.chainId
@@ -253,10 +255,11 @@ export function Composer({ s, w, m }: Props) {
         );
         setResolution("Nonce invalidated. This signed rule cannot activate.");
       } else {
+        const signer = await w.signer();
         journal.lock(p);
         setLocked(true);
         w.setPending("Sign the EIP-712 permission…");
-        const signature = await wallet.signTypedData(typedPermission(s.d.chainId, s.d.loom, p));
+        const signature = await signer.signTypedData(typedPermission(s.d.chainId, s.d.loom, p));
         await w.send(
           s.d.loom,
           encodeFunctionData({ abi: loomAbi, functionName: "activate", args: [p, signature] }),
@@ -290,6 +293,7 @@ export function Composer({ s, w, m }: Props) {
           activate it. Cancelling activation does not cancel a signature. Revoke on-chain to stop future
           runs.
         </p>
+        <SignerLine s={s} w={w} />
         {resolution && <p>{resolution}</p>}
         {locked && !w.notice && !w.pending && (
           <p role="alert">

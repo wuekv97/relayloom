@@ -1,0 +1,322 @@
+#faq {
+  width: min(80%, 1110px);
+  margin: clamp(115px, 11vw, 195px) auto clamp(100px, 9vw, 156px);
+  scroll-margin-top: clamp(20px, 7vw, 107px);
+}
+.book {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  color: #262722;
+  isolation: isolate;
+  border-radius: 4px;
+  box-shadow:
+    1px 5px 5px #1e150e3d,
+    3px 22px 28px -16px #2b24197a,
+    11px 26px 51px -19px #3f331e47;
+}
+.book::before,
+.book::after {
+  position: absolute;
+  content: "";
+  z-index: -1;
+  inset: -5px -5px -9px -5px;
+  background: #ff551c;
+  box-shadow:
+    0 1px 0 #af431c,
+    1px 2px 3px #241e1855;
+  border-radius: 5px 8px 8px 6px;
+  transform: rotate(-0.47deg);
+}
+.book::after {
+  inset: 1px -2px -3px -1px;
+  background: #f7f3e7;
+  border-radius: 3px;
+  transform: rotate(0.08deg);
+  box-shadow:
+    0 1px #afa996,
+    0 3px #e6e2d3,
+    0 4px #a4a295;
+}
+.contents,
+.leaf {
+  --offset: clamp(32px, 3.55vw, 56px);
+  padding: var(--offset);
+  background: var(--resin), linear-gradient(90deg, #f8f6ed 5%, #fdfbf4 75%, #f5f2e7 95%, #d7d4cb 100%);
+  border-radius: 4px 10px 4px 4px;
+  box-shadow: inset 0 0 1px #37372b4d;
+}
+.contents {
+  padding-right: calc(var(--offset) + 10px);
+}
+.leaf {
+  padding: calc(var(--offset) * 0.7) var(--offset) calc(var(--offset) * 0.73) calc(var(--offset) + 10px);
+  background:
+    var(--resin), linear-gradient(90deg, #c7c3b9 0%, #efece1 4%, #f9f7ee 10%, #faf8f0 30%, #f6f4eb 100%);
+  border-radius: 11px 4px 4px 8px;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+}
+.stitch {
+  position: absolute;
+  height: calc(100% - 44px);
+  width: 40px;
+  margin-left: -20px;
+  left: 50%;
+  top: 22px;
+  z-index: 1;
+  --pitch: 26px;
+  --punched: radial-gradient(
+    ellipse at center,
+    #252421 0 41%,
+    #706b60 48%,
+    #fffcf2 54%,
+    transparent 68%
+  );
+  background:
+    var(--punched) left top / 13px var(--pitch) repeat-y,
+    var(--punched) right top / 13px var(--pitch) repeat-y;
+  background-repeat: no-repeat round;
+}
+.stitch::after {
+  position: absolute;
+  content: "";
+  inset: 0 4px;
+  background:
+    linear-gradient(
+      180deg,
+      transparent 38%,
+      #101110 41%,
+      #95928b 44%,
+      #f1eee9 47%,
+      #595854 51%,
+      #21221e 57%,
+      transparent 60%
+    )
+    0 0 / 100% var(--pitch) no-repeat round;
+  filter: drop-shadow(0.8px 2px 1px #27221888);
+}
+.issue,
+.turn,
+.chapters button {
+  display: flex;
+  align-items: center;
+}
+.issue {
+  gap: 7px;
+  font-size: clamp(21px, 1.65vw, 26px);
+  font-weight: 690;
+  letter-spacing: -0.06em;
+}
+.issue img {
+  width: 1.35em;
+}
+.issue span {
+  margin-left: auto;
+  font-size: 0.9em;
+  font-weight: 590;
+}
+.contents h2 {
+  line-height: 1;
+  margin: clamp(28px, 3.2vw, 52px) 0 clamp(20px, 2.4vw, 36px);
+  font-size: clamp(36px, 3.47vw, 51px);
+  letter-spacing: -0.066em;
+  text-wrap: balance;
+  font-weight: 600;
+}
+.chapters {
+  border-top: 2px solid currentColor;
+}
+.chapters button {
+  justify-content: flex-start;
+  align-items: baseline;
+  text-align: left;
+  font-size: clamp(16px, 1.31vw, 20px);
+  letter-spacing: -0.032em;
+  font-weight: 500;
+  gap: clamp(12px, 1.39vw, 21px);
+  line-height: 1.26;
+  padding: clamp(14px, 1.19vw, 20px) 0;
+  width: 100%;
+  border-bottom: 1px solid #b0aea5;
+}
+.chapters span {
+  font: 0.78em / 1.26 var(--mono);
+  color: #57574f;
+  padding: 2px 5px;
+  display: inline-block;
+}
+.chapters button[aria-pressed="true"] span {
+  background: #ff551c;
+  color: #1c160b;
+}
+.chapters button[aria-pressed="true"] {
+  font-weight: 655;
+}
+.chapters button:hover,
+.turn button:hover {
+  color: #ad350e;
+}
+.print {
+  flex: 1;
+}
+.print svg {
+  display: block;
+  width: 100%;
+  aspect-ratio: 2.2;
+  margin: 0 auto 34px;
+}
+.print p {
+  font-size: clamp(16px, 1.28vw, 20px);
+  line-height: 1.48;
+  letter-spacing: -0.022em;
+  text-wrap: pretty;
+}
+.turn {
+  margin-top: 24px;
+  padding-top: 14px;
+  border-top: 1px solid #aba89f;
+  gap: 6px;
+  justify-content: flex-end;
+}
+.turn span {
+  font: 14px var(--mono);
+  margin-right: auto;
+}
+.turn button {
+  height: 38px;
+  width: 43px;
+  justify-content: center;
+}
+.turn svg {
+  height: 25px;
+  width: 25px;
+  stroke-width: 1.65;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .print svg {
+    animation: turn 0.25s ease-out;
+    transform-origin: 0 50%;
+  }
+}
+@keyframes turn {
+  from {
+    opacity: 0.55;
+    transform: perspective(900px) rotateY(-12deg);
+  }
+  to {
+    opacity: 1;
+    transform: perspective(900px) rotateY(0);
+  }
+}
+@media (max-width: 1100px) {
+  #faq {
+    width: 87%;
+  }
+  .contents,
+  .leaf {
+    --offset: 30px;
+  }
+  .stitch {
+    width: 32px;
+    margin-left: -16px;
+  }
+  .print svg {
+    margin-bottom: 20px;
+  }
+  .print p {
+    font-size: 16px;
+  }
+}
+@media (max-width: 775px) {
+  #faq {
+    width: min(86%, 530px);
+    margin: 88px auto 80px;
+  }
+  .book {
+    display: block;
+  }
+  .contents,
+  .leaf {
+    padding: 27px;
+  }
+  .contents {
+    background: var(--resin), linear-gradient(to bottom, #f9f8f0 87%, #f4f3ea 97%, #ccc9bf);
+    padding-bottom: 40px;
+  }
+  .leaf {
+    border-radius: 2px;
+    background: var(--resin), linear-gradient(to bottom, #cecbc2, #f8f6ed 7%);
+    padding-top: 36px;
+  }
+  .stitch {
+    left: 17px;
+    height: 34px;
+    width: calc(100% - 34px);
+    position: relative;
+    margin: -17px 0;
+    top: auto;
+    --pitch: 22px;
+    background:
+      var(--punched) left top / var(--pitch) 12px round no-repeat,
+      var(--punched) left bottom / var(--pitch) 12px round no-repeat;
+  }
+  .stitch::after {
+    inset: 3px 0;
+    background:
+      linear-gradient(
+        90deg,
+        transparent 36%,
+        #101110 40%,
+        #aaa8a1 44%,
+        #f1eee9 48%,
+        #595854 52%,
+        #21221e 56%,
+        transparent 61%
+      )
+      0 0 / var(--pitch) 100% round no-repeat;
+  }
+  .contents h2 {
+    margin: 21px 0;
+    font-size: clamp(26px, 6.6vw, 36px);
+  }
+  .issue {
+    font-size: 19px;
+  }
+  .chapters button {
+    font-size: 15px;
+    min-height: 44px;
+    padding: 12px 0;
+    gap: 8px;
+  }
+  .turn {
+    margin-top: 22px;
+    padding-top: 8px;
+  }
+  .turn button {
+    height: 40px;
+  }
+}
+@media (max-width: 475px) {
+  .contents,
+  .leaf {
+    padding-inline: 19px;
+  }
+  .contents {
+    padding-top: 19px;
+  }
+  .chapters button {
+    font-size: 14px;
+  }
+  .chapters span {
+    font-size: 12px;
+    padding: 2px 4px;
+  }
+  .leaf {
+    padding-bottom: 12px;
+  }
+  .print p {
+    font-size: 15px;
+  }
+}
