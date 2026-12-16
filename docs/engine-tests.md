@@ -14,15 +14,25 @@ npm run benchmark -w engine
 
 ## Verified scenarios
 
-The local run passed 13 tests against Node 22.23.2, PostgreSQL 18.3 and Anvil 1.7.1. Tests use actual vault contracts, SDK signatures and RPC broadcasts.
+The local run passed 15 tests against Node 22.23.2, PostgreSQL 18.3 and Anvil 1.7.1. Tests use actual vault contracts, SDK signatures and RPC broadcasts.
 
 | Suite | Coverage |
 | --- | --- |
-| [Queue](../engine/test/queue.test.ts) | Fee bump and retry math, duplicate insertion, rollback, 30 competing leases for a single job, expired lease fencing, eight concurrent signer reservations and forced PostgreSQL session loss |
-| [Lifecycle](../engine/test/lifecycle.test.ts) | Restart around broadcast, reorganizations both before indexing and after depth threshold, revoked grant and reverted receipt, waiting and expiry, insufficient gas and dead letters, nonce conflict, actual fee replacement with mining paused, provider timeout and read-only API, sponsorship policy change |
+| [Queue](../engine/test/queue.test.ts) | Fee bump and retry math, duplicate insertion, rollback, 30 competing leases for a single job, expired lease fencing, eight concurrent signer reservations and forced PostgreSQL session loss, file-mounted password handling |
+| [Lifecycle](../engine/test/lifecycle.test.ts) | Restart around broadcast, reorganizations both before indexing and after depth threshold, revoked grant and reverted receipt, waiting and expiry, insufficient gas and dead letters, nonce conflict, actual fee replacement with mining paused, provider timeout and read-only API, sponsorship policy change and a pending owner withdrawal race with mining disabled |
 | [Browser](../tests/flows.spec.ts) | Missing wallet, injected Anvil signer, network switching, vault creation if absent, mint, exact approval, deposit, invalid input, four EIP-712 authorizations, live one-time and treasury execution, execution explorer, conditional wait, revocation and withdrawal |
 
-Use the [local launcher](local.md) for the Playwright suite. It signs only with a local unlocked account. A separate native smoke run verified a cache key after a scrape, then stopped the isolated Redis process and confirmed HTTP readiness and metrics continued through PostgreSQL. The production server modules loaded after a clean dependency install and workspace-only production reinstall. Compose configuration validated locally. A Docker daemon timeout prevented an image build and live Compose test. Running Prometheus rules and testnet behavior remain unverified.
+Use the [local launcher](local.md) for the Playwright suite. It signs only with a local unlocked account. A separate native smoke run verified a cache key after a scrape, then stopped the isolated Redis process and confirmed HTTP readiness and metrics continued through PostgreSQL. The production server modules loaded after a clean dependency install and workspace-only production reinstall. Compose configuration validated locally. A Docker daemon timeout prevented an image build and live Compose test. The PostgreSQL bootstrap role and worker schema migration also passed in a temporary SCRAM-authenticated cluster. Native promtool 3.17.0 validated the configuration, metric output and all four rules. Unit tests cover provider fallback, outage, terminal failure and a stalled job with a ten-minute delay. A live Prometheus server and testnet behavior remain unverified.
+
+To rerun monitoring checks with promtool on PATH, map the container rule path to the checkout for configuration validation. For the metrics check run the local demo first.
+
+```bash
+mkdir -p .local
+sed 's@/etc/prometheus/alerts.yml@../infrastructure/alerts.yml@' infrastructure/prometheus.yml > .local/prometheus.yml
+promtool check config .local/prometheus.yml
+promtool test rules infrastructure/alerts.test.yml
+curl --fail --silent http://127.0.0.1:8787/metrics | promtool check metrics
+```
 
 ## Local measurements
 

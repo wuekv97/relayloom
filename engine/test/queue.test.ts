@@ -1,7 +1,9 @@
 import { strict as assert } from "node:assert";
 import { randomUUID } from "node:crypto";
+import { mkdtempSync, rmdirSync, unlinkSync, writeFileSync } from "node:fs";
 import { test } from "node:test";
-import { database, Store } from "../src/store.js";
+import pg from "pg";
+import { connectionString, database, Store } from "../src/store.js";
 import { backoff, bump } from "../src/worker.js";
 
 test("retry and replacement policies enforce growth and cap retry time", () => {
@@ -96,4 +98,20 @@ test("terminated backend aborts the transaction, pool reconnects and lease remai
   const recovered = await db.lease(100);
   assert.ok(recovered);
   assert.equal((await db.status(100)).dead, 0);
+});
+
+test("PostgreSQL connection parsing preserves a file-mounted password with reserved characters", (t) => {
+  const dir = mkdtempSync("/tmp/relayloom-connection.");
+  const path = `${dir}/password`;
+  const secret = `${randomUUID()}#/:@%!`;
+  writeFileSync(path, `${secret}\n`, { mode: 0o600 });
+  t.after(() => {
+    unlinkSync(path);
+    rmdirSync(dir);
+  });
+  const db = connectionString("postgresql://relayloom@postgres:5432/relayloom", path);
+  const client = new pg.Client({ connectionString: db });
+  assert.ok(client.password === secret);
+  assert.equal(client.user, "relayloom");
+  assert.equal(client.host, "postgres");
 });

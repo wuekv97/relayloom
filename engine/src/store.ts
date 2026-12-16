@@ -18,6 +18,7 @@ export interface Intent extends Occurrence {
   raw: Hex;
   nonce: number;
   hash: Hash;
+  observed: boolean;
   bumps: number;
   age: number;
   lease: string;
@@ -66,17 +67,29 @@ create table if not exists outbox(
   bumps int not null default 0, created timestamptz not null default now(),
   lease uuid, retry_at timestamptz not null default now(),
   foreign key(scope,id,slot) references jobs(scope,id,slot)
-);`;
+);
+alter table outbox add column if not exists observed boolean not null default false;`;
+
+// pg parses connectionString after every other option. A password-less URL
+// therefore overrides a separate password field. Resolve the file first.
+export function connectionString(address: string, passwordFile?: string) {
+  if (!passwordFile) return address;
+  if (!URL.canParse(address)) throw new Error("Invalid database URL");
+  const url = new URL(address);
+  if (!url.username || url.searchParams.has("password"))
+    throw new Error("Expected role and no password query parameter");
+  const secret = readFileSync(passwordFile, "utf8").replace(/\r?\n$/, "");
+  if (!secret) throw new Error("Database password file is empty");
+  url.password = encodeURIComponent(secret);
+  return url.href;
+}
 
 export function database() {
   const local = fileURLToPath(new URL("../.state", import.meta.url));
   const pool = new pg.Pool({
     ...(process.env.DATABASE_URL
       ? {
-          connectionString: process.env.DATABASE_URL,
-          ...(process.env.DB_PASSWORD_FILE
-            ? { password: readFileSync(process.env.DB_PASSWORD_FILE, "utf8").trim() }
-            : {}),
+          connectionString: connectionString(process.env.DATABASE_URL, process.env.DB_PASSWORD_FILE),
         }
       : {
           host: process.env.RELAYLOOM_DB_DIR || local,
@@ -221,7 +234,7 @@ export class Store {
     const r = await this.pool.query(
       `update outbox set lease=$3,retry_at=now()+interval '60 seconds'
       where signer=$1 and scope=$2 and retry_at<=now()
-      returning id,slot::float8,nonce,raw,hash,bumps,lease,
+      returning id,slot::float8,nonce,raw,hash,bumps,lease,observed,
         extract(epoch from now()-created)::float8 as age`,
       [this.signer, this.scope, randomUUID()],
     );
@@ -234,6 +247,7 @@ export class Store {
     state: "pending" | "replaced" | "reconciling" | "retry" | "mined",
     detail: string,
     replacement?: Pick<Intent, "raw" | "hash">,
+    observed = state === "pending",
   ) {
     return this.transaction(async (tx) => {
       const key = [this.signer, this.scope, item.lease];
@@ -260,9 +274,9 @@ export class Store {
           : replacement
             ? `update outbox set raw=$4,hash=$5,bumps=bumps+1,created=now(),retry_at=now(),lease=null
             where signer=$1 and scope=$2 and lease=$3`
-            : `update outbox set retry_at=now()+interval '2 seconds',lease=null
+            : `update outbox set retry_at=now()+interval '2 seconds',lease=null,observed=observed or $4
             where signer=$1 and scope=$2 and lease=$3`,
-        replacement ? [...key, replacement.raw, replacement.hash] : key,
+        replacement ? [...key, replacement.raw, replacement.hash] : done ? key : [...key, observed],
       );
       if (!result.rowCount || state === "mined") return;
       await tx.query(
@@ -281,7 +295,10 @@ export class Store {
     >(
       `
       select count(*) filter(where state in ('scheduled','waiting','simulating','retry'))::int queued,
-        count(*) filter(where state in ('ready','pending','replaced','reconciling'))::int pending,
+        count(*) filter(where state in ('ready','pending','replaced','reconciling')
+          or (state in ('revoked','expired','orphaned') and exists(
+            select from outbox b where (b.scope,b.id,b.slot)=(jobs.scope,jobs.id,jobs.slot)
+          )))::int pending,
         count(*) filter(where state='dead')::int dead,
         coalesce(sum(greatest(0,attempts-1)),0)::int retries,round(avg(prepare_ms))::int "latencyMs",
         (select count(*)::int from workers where scope=$1 and seen>now()-interval '30 seconds') workers

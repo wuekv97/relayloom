@@ -160,9 +160,32 @@ export class Worker {
         await this.db.settle(item, "retry", "Nonce consumed by another transaction");
         return;
       }
+      const known = await this.rpc.run((c) =>
+        c.getTransaction({ hash: item.hash }).catch((e) => {
+          if (e instanceof Error && e.name === "TransactionNotFoundError") return null;
+          throw e;
+        }),
+      );
       const eligible = await this.rpc.run((c) => this.check(c, item));
       if (eligible !== "due") {
-        await this.db.settle(item, "retry", "Permission or balance changed before inclusion");
+        // The owner can revoke or withdraw while a transaction is in flight.
+        // Never lose the nonce reservation or bump an ineligible transaction.
+        // Remember prior observations across restarts and RPC pool changes.
+        const observed =
+          item.observed ||
+          !!known ||
+          (await this.rpc.run((c) =>
+            c.getTransactionCount({ address: d.executor, blockTag: "pending" }),
+          )) > item.nonce;
+        if (observed)
+          await this.db.settle(
+            item,
+            "reconciling",
+            "Eligibility changed while nonce pending",
+            undefined,
+            true,
+          );
+        else await this.db.settle(item, "retry", "Permission or balance changed before submission");
         return;
       }
       if (item.age >= this.policy.replaceSeconds && item.bumps < 3) {
@@ -170,12 +193,6 @@ export class Worker {
         await this.db.settle(item, "replaced", replacement.hash, replacement);
         return;
       }
-      const known = await this.rpc.run((c) =>
-        c.getTransaction({ hash: item.hash }).catch((e) => {
-          if (e instanceof Error && e.name === "TransactionNotFoundError") return null;
-          throw e;
-        }),
-      );
       if (item.bumps >= 3 && item.age >= this.policy.replaceSeconds) {
         await this.db.settle(
           item,

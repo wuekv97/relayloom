@@ -235,3 +235,39 @@ test("a receipt lost before the next scan keeps its signed intent recoverable", 
   assert.equal((await l.job(id)).state, "confirmed");
   assert.deepEqual(await l.sdk.status(id), [0n, 10n, false]);
 });
+
+test("owner withdrawal while a signed transfer awaits mining preserves the in-flight nonce", async (t) => {
+  const l = await local();
+  t.after(l.close);
+  const id = await l.register();
+  await l.sync();
+  await l.worker.work(await l.next());
+  const intent = await l.db.takeIntent();
+  assert.ok(intent);
+  // Race the last eligibility read. Keep the signed transaction in Anvil's
+  // mempool while the canonical vault has insufficient funds for the batch.
+  await l.sdk.wait(await l.sdk.withdraw(1000000000n));
+  await l.dev.setAutomine(false);
+  const hash = await l.client.sendRawTransaction({ serializedTransaction: intent.raw });
+  await l.db.pool.query(
+    "update outbox set created=now()-interval '10 seconds',retry_at=now() where scope=$1",
+    [l.db.scope],
+  );
+  await l.worker.monitor();
+  const pending = await l.job(id);
+  assert.equal(pending.state, "reconciling");
+  assert.equal(pending.hash, hash);
+  await l.resetTimer();
+  const held = await l.db.takeIntent();
+  assert.ok(held);
+  assert.equal(held.hash, hash);
+  assert.equal(held.bumps, 0);
+  assert.equal(held.observed, true);
+  assert.equal(await l.db.lease(Number(await l.now())), undefined);
+  await l.dev.mine({ blocks: 1 });
+  assert.equal((await l.client.getTransactionReceipt({ hash })).status, "reverted");
+  await l.resetTimer();
+  await l.worker.monitor();
+  assert.equal((await l.job(id)).state, "retry");
+  assert.equal(await l.db.takeIntent(), undefined);
+});

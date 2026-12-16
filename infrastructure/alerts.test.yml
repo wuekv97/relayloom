@@ -1,0 +1,54 @@
+rule_files:
+  - alerts.yml
+evaluation_interval: 15s
+tests:
+  - name: unhealthy operator
+    interval: 15s
+    input_series:
+      - series: relayloom_workers
+        values: "0+0x8"
+      - series: 'relayloom_provider_up{provider="1"}'
+        values: "0+0x8"
+      - series: relayloom_dead_jobs
+        values: "1+0x8"
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: OperatorDown
+        exp_alerts:
+          - exp_labels: {severity: critical}
+            exp_annotations:
+              summary: No healthy operator or recent worker heartbeat
+      - eval_time: 2m
+        alertname: ProviderOutage
+        exp_alerts:
+          - exp_labels: {severity: critical}
+            exp_annotations:
+              summary: No RPC passed network and token probes
+      - eval_time: 2m
+        alertname: TerminalFailure
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations:
+              summary: Inspect execution failures and reconcile before requeue
+  - name: provider fallback and long-lived pending work
+    interval: 15s
+    input_series:
+      - series: 'relayloom_provider_up{provider="1"}'
+        values: "0+0x44"
+      - series: 'relayloom_provider_up{provider="2"}'
+        values: "1+0x44"
+      - series: relayloom_pending_jobs
+        values: "1+0x44"
+    alert_rule_test:
+      - eval_time: 11m
+        alertname: ProviderOutage
+        exp_alerts: []
+      - eval_time: 5m
+        alertname: PendingStall
+        exp_alerts: []
+      - eval_time: 11m
+        alertname: PendingStall
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations:
+              summary: Check pending nonces and executor gas

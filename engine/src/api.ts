@@ -6,22 +6,39 @@ import type { Store } from "./store.js";
 import type { Status } from "./types.js";
 
 export function metrics(status: Status) {
-  const values = {
-    indexed_block: status.head,
-    workers: status.workers,
-    queued_jobs: status.queued,
-    pending_jobs: status.pending,
-    dead_jobs: status.dead,
-    retries: status.retries,
-    preparation_ms: status.latencyMs ?? "NaN",
-  };
-  return `${[
-    ...Object.entries(values).map(([k, v]) => `# TYPE relayloom_${k} gauge\nrelayloom_${k} ${v}`),
-    ...status.providers.flatMap((p, i) => [
-      `relayloom_provider_up{provider="${i + 1}"} ${Number(p.ok)}`,
-      `relayloom_provider_ms{provider="${i + 1}"} ${p.latencyMs ?? "NaN"}`,
-    ]),
-  ].join("\n")}\n`;
+  const samples: string[] = [];
+  const seconds = (value: number | null) => (value === null ? Number.NaN : value / 1000);
+  function gauge(name: string, help: string, value: number | number[]) {
+    const key = `relayloom_${name}`;
+    samples.push(`# HELP ${key} ${help}`, `# TYPE ${key} gauge`);
+    if (typeof value === "number") samples.push(`${key} ${value}`);
+    else
+      value.forEach((v, i) => {
+        samples.push(`${key}{provider="${i + 1}"} ${v}`);
+      });
+  }
+  gauge("indexed_block", "Last block covered by the scanner.", status.head);
+  gauge("workers", "Worker heartbeats received in the last 30 seconds.", status.workers);
+  gauge("queued_jobs", "Scheduled, waiting, simulating and retrying jobs.", status.queued);
+  gauge("pending_jobs", "Signed, submitted and reconciling jobs.", status.pending);
+  gauge("dead_jobs", "Jobs requiring operator intervention.", status.dead);
+  gauge("retries", "Attempts beyond the first per job, summed over retained jobs.", status.retries);
+  gauge(
+    "preparation_seconds",
+    "Mean duration of the most recent signed preparation for each job.",
+    seconds(status.latencyMs),
+  );
+  gauge(
+    "provider_up",
+    "Most recent provider availability result.",
+    status.providers.map((p) => Number(p.ok)),
+  );
+  gauge(
+    "provider_seconds",
+    "Most recent provider probe duration.",
+    status.providers.map((p) => seconds(p.latencyMs)),
+  );
+  return `${samples.join("\n")}\n`;
 }
 
 export function api(store: Store, rpc: Providers, progress: { head: number; tick: number }) {

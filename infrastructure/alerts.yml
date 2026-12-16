@@ -19,7 +19,8 @@ groups:
         annotations:
           summary: Inspect execution failures and reconcile before requeue
       - alert: PendingStall
-        expr: min_over_time(relayloom_pending_jobs[10m]) > 0 and changes(relayloom_pending_jobs[10m]) == 0
+        expr: relayloom_pending_jobs > 0 and changes(relayloom_pending_jobs[1m]) == 0
+        for: 10m
         labels: {severity: warning}
         annotations:
           summary: Check pending nonces and executor gas
