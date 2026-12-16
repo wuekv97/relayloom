@@ -5,7 +5,7 @@ import type { Money } from "./Actions";
 import { cadence, description, type Rule, type Snapshot, timestamp, total, utcParts } from "./console";
 import { DisplayNumber } from "./DisplayNumber";
 import { decimal, short } from "./network";
-import { walletReadOnly } from "./routes";
+import { liveTestnet, walletReadOnly } from "./routes";
 
 const pad = (n: number | bigint) => String(n).padStart(2, "0");
 export function duration(until: bigint) {
@@ -18,7 +18,15 @@ export function duration(until: bigint) {
 }
 
 const bankSize = 8;
-function Bank({ m, inspect }: { m: Snapshot; inspect: (rule: Rule) => void }) {
+function Bank({
+  m,
+  inspect,
+  connected,
+}: {
+  m: Snapshot;
+  inspect: (rule: Rule) => void;
+  connected: boolean;
+}) {
   const [id, select] = useState<Rule["id"]>();
   const index = Math.max(
     0,
@@ -92,7 +100,27 @@ function Bank({ m, inspect }: { m: Snapshot; inspect: (rule: Rule) => void }) {
           <ChevronRight />
         </button>
       ) : (
-        <div className="display blank-display">No permissions</div>
+        <div className="display blank-display">
+          {liveTestnet ? (
+            <div className="live-bank">
+              <span>{connected ? "Wallet" : "Operator wallet"} · test dUSD</span>
+              <strong>{decimal(m.wallet, 6, m.wallet % 10000n ? 6 : 2)}</strong>
+              <span>
+                {!m.created
+                  ? "No vault registered"
+                  : !connected
+                    ? "No registered rules"
+                    : !m.wallet && !m.balance
+                      ? "Mint test tokens to get started"
+                      : !m.balance
+                        ? "Deposit to fund your first rule"
+                        : "Ready for your first automation"}
+              </span>
+            </div>
+          ) : (
+            "No permissions"
+          )}
+        </div>
       )}
       <div className="keys">
         {page.map((r, i) => (
@@ -139,7 +167,13 @@ export function Balance({
       <span className="screw" aria-hidden="true" />
       <section className="balance">
         <div className="label">
-          <h2>{walletReadOnly ? "Example vault" : "Vault balance"}</h2>
+          <h2>
+            {walletReadOnly
+              ? "Example vault"
+              : liveTestnet && !connected
+                ? "Operator test vault"
+                : "Vault balance"}
+          </h2>
           <span className="currency">dUSD</span>
         </div>
         <div className="display amount">
@@ -159,13 +193,24 @@ export function Balance({
           </span>
         </div>
         <div className="funding">
-          {m.created ? (
+          {liveTestnet && !connected ? (
+            <button className="deposit" onClick={() => open("Create vault")}>
+              Open your vault
+            </button>
+          ) : m.created ? (
             <>
-              <button className="deposit" onClick={() => open("Deposit")}>
-                <ArrowDownLeft />
-                Deposit
-              </button>
-              <button onClick={() => open("Withdraw")}>
+              {liveTestnet && !m.wallet ? (
+                <button className="deposit" onClick={() => open("Mint")}>
+                  <ArrowDownLeft />
+                  Mint dUSD
+                </button>
+              ) : (
+                <button className="deposit" onClick={() => open("Deposit")}>
+                  <ArrowDownLeft />
+                  Deposit
+                </button>
+              )}
+              <button disabled={liveTestnet && !m.balance} onClick={() => open("Withdraw")}>
                 <ArrowUpRight />
                 Withdraw
               </button>
@@ -177,7 +222,7 @@ export function Balance({
           )}
         </div>
       </section>
-      <Bank key={m.owner} m={m} inspect={inspect} />
+      <Bank key={m.owner} m={m} inspect={inspect} connected={connected} />
     </div>
   );
 }

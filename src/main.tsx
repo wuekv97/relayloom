@@ -22,10 +22,11 @@ import type { Job } from "../engine/src/types";
 import { Composer, type Money, Scope, Transfer } from "./Actions";
 import { ConsoleNav, type Page } from "./ConsoleNav";
 import { cadence, description, type Rule, type Source, source, timestamp, total } from "./console";
+import { NetworkStrip, SubmitRun } from "./LiveTestnet";
 import { decimal, Modal, short, useData, usePolling, useWallet } from "./network";
 import { Balance, Metrics } from "./Overview";
 import { Entry, ExecutionSupport, sponsorship } from "./Pilot";
-import { walletReadOnly } from "./routes";
+import { liveTestnet, walletReadOnly } from "./routes";
 import { Developers, Infra, VaultDetails } from "./Tools";
 import { Fingerprint, SignerLine, WalletPanel } from "./Wallet";
 
@@ -68,10 +69,10 @@ function App({ s }: { s: Source }) {
     document.title = page + " · Relayloom";
   }, [page]);
   const [modal, setModal] = useState<View | undefined>(() =>
-    walletReadOnly && location.hash === "#connect" ? "Wallet" : undefined,
+    (walletReadOnly || liveTestnet) && location.hash === "#connect" ? "Wallet" : undefined,
   );
   useEffect(() => {
-    if (walletReadOnly && location.hash === "#connect")
+    if ((walletReadOnly || liveTestnet) && location.hash === "#connect")
       history.replaceState(null, "", location.pathname + location.search);
   }, []);
   const [filter, setFilter] = useState("All states");
@@ -84,13 +85,20 @@ function App({ s }: { s: Source }) {
     () => setModal((current) => (walletReadOnly ? current : current ? "Wallet" : undefined)),
   );
   const connected = !!w.address;
-  const poll = usePolling(s.net.demo, connected);
-  const owner = walletReadOnly ? s.d.owner : (w.address ?? (s.net.demo ? s.d.owner : zeroAddress));
+  const poll = usePolling(s.net.demo, liveTestnet || connected);
+  const owner = walletReadOnly
+    ? s.d.owner
+    : (w.address ?? (s.net.demo || liveTestnet ? s.d.owner : zeroAddress));
   const {
     data: m,
     refresh,
     failure,
-  } = useData(() => s.load(owner), owner, walletReadOnly ? "once" : poll(4200, 15000), revision);
+  } = useData(
+    () => s.load(owner),
+    owner,
+    walletReadOnly ? "once" : poll(4200, liveTestnet ? 12000 : 15000),
+    revision,
+  );
   const telemetry = useData(
     () => s.observe(owner),
     owner,
@@ -173,7 +181,7 @@ function App({ s }: { s: Source }) {
       />
     </>
   );
-  if (!walletReadOnly && !connected && !s.net.demo)
+  if (!walletReadOnly && !liveTestnet && !connected && !s.net.demo)
     return (
       <>
         <Entry
@@ -213,6 +221,20 @@ function App({ s }: { s: Source }) {
       </ConsoleNav>
       <main>
         <h1 className="sr">{page}</h1>
+        {liveTestnet && (
+          <NetworkStrip
+            key={w.address ?? "public"}
+            s={s}
+            w={w}
+            m={m}
+            interval={poll(6000, 20000)}
+            revision={revision}
+            refresh={() => {
+              refresh();
+              telemetry.refresh();
+            }}
+          />
+        )}
         {w.interruption && !modal && (
           <p role="alert">
             {w.interruption} <button onClick={() => open("Wallet")}>Reconnect</button>
@@ -249,12 +271,15 @@ function App({ s }: { s: Source }) {
         )}
         {failure && (
           <p role="alert">
-            Contract read failed. {failure} <button onClick={refresh}>Retry</button>
+            {liveTestnet && m ? "Showing the last successful block. " : ""}Contract read failed.{" "}
+            {failure} <button onClick={refresh}>Retry</button>
           </p>
         )}
         {telemetry.failure && (
           <p role="alert">
-            Engine unavailable. Execution status is unknown.{" "}
+            {liveTestnet
+              ? "Execution history is unavailable. You can still submit a due permissionless payment."
+              : "Engine unavailable. Execution status is unknown."}{" "}
             <button onClick={telemetry.refresh}>Retry</button>
           </p>
         )}
@@ -265,9 +290,11 @@ function App({ s }: { s: Source }) {
         )}
         {m && (
           <>
-            {!walletReadOnly && !s.net.demo && (overview || page === "Vault") && eligible !== true && (
-              <ExecutionSupport eligible={eligible} />
-            )}
+            {!walletReadOnly &&
+              !s.net.demo &&
+              connected &&
+              (overview || page === "Vault") &&
+              eligible !== true && <ExecutionSupport eligible={eligible} />}
             {(overview || page === "Vault") && (
               <Balance m={m} open={open} inspect={open} connected={connected} />
             )}
@@ -504,7 +531,10 @@ function App({ s }: { s: Source }) {
               {detail.p.executor !== zeroAddress &&
               detail.p.executor.toLowerCase() !== s.d.executor.toLowerCase() ? (
                 <p>External executor required.</p>
-              ) : !walletReadOnly && !s.net.demo && ["Active", "Waiting"].includes(detail.status) ? (
+              ) : !walletReadOnly &&
+                !s.net.demo &&
+                connected &&
+                ["Active", "Waiting"].includes(detail.status) ? (
                 <ExecutionSupport
                   eligible={eligible}
                   open={detail.p.executor === zeroAddress}
@@ -530,28 +560,35 @@ function App({ s }: { s: Source }) {
                 ) : (
                   <>
                     <SignerLine s={s} w={w} />
-                    <button
-                      className="danger full"
-                      disabled={!!w.pending || !!w.notice}
-                      onClick={() =>
-                        connected
-                          ? w.run(() =>
-                              w.send(
-                                s.d.loom,
-                                encodeFunctionData({
-                                  abi: loomAbi,
-                                  functionName: "revoke",
-                                  args: [detail.id],
-                                }),
-                                "revocation",
-                              ),
-                            )
-                          : open("Wallet")
-                      }
-                    >
-                      <ShieldCheck />
-                      {connected ? "Revoke permanently" : "Connect to revoke"}
-                    </button>
+                    {liveTestnet && <SubmitRun s={s} m={failure ? undefined : m} w={w} rule={detail} />}
+                    {liveTestnet && !connected ? (
+                      <p>
+                        This public rule belongs to its vault owner. Connect to manage your own vault.
+                      </p>
+                    ) : (
+                      <button
+                        className="danger full"
+                        disabled={!!w.pending || !!w.notice}
+                        onClick={() =>
+                          connected
+                            ? w.run(() =>
+                                w.send(
+                                  s.d.loom,
+                                  encodeFunctionData({
+                                    abi: loomAbi,
+                                    functionName: "revoke",
+                                    args: [detail.id],
+                                  }),
+                                  "revocation",
+                                ),
+                              )
+                            : open("Wallet")
+                        }
+                      >
+                        <ShieldCheck />
+                        {connected ? "Revoke permanently" : "Connect to revoke"}
+                      </button>
+                    )}
                   </>
                 ))}
               <h3>Execution history</h3>
@@ -568,7 +605,13 @@ function App({ s }: { s: Source }) {
                 <p className="hash">ID · {job.id}</p>
                 {job.hash && (
                   <p className="hash">
-                    {explorer ? <a href={explorer + "/tx/" + job.hash}>{job.hash}</a> : job.hash}
+                    {explorer ? (
+                      <a target="_blank" rel="noreferrer" href={explorer + "/tx/" + job.hash}>
+                        {job.hash}
+                      </a>
+                    ) : (
+                      job.hash
+                    )}
                   </p>
                 )}
                 <dl>
@@ -604,7 +647,7 @@ function App({ s }: { s: Source }) {
   );
 }
 export function mountConsole(root: Root) {
-  if (walletReadOnly)
+  if (import.meta.env.VITE_WALLET_READONLY === "true")
     return import("./preview")
       .then(({ previewSource }) => previewSource())
       .then((s) => root.render(<App s={s} />))

@@ -1,60 +1,34 @@
 import { readFileSync } from "node:fs";
 import { setTimeout as wait } from "node:timers/promises";
 import type { Deployment } from "@relayloom/sdk";
-import { type Address, type Hex, isAddress, isAddressEqual, zeroAddress } from "viem";
+import { type Hex, isAddressEqual } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { api } from "./api.js";
+import { operatorPolicy, positive } from "./config.js";
 import { scan } from "./indexer.js";
 import { heartbeatWindow, polling } from "./polling.js";
 import { failure, Providers } from "./rpc.js";
 import { database, Store } from "./store.js";
 import { Worker } from "./worker.js";
 
-function positive(input: string | undefined, value: number) {
-  const n = Number(input ?? value);
-  if (!Number.isSafeInteger(n) || n < 1) throw new Error("Expected positive integer");
-  return n;
-}
 const env = process.env;
 const d: Deployment = JSON.parse(
   readFileSync(env.MANIFEST ?? new URL("../../public/deployment.json", import.meta.url), "utf8"),
 );
-if (
-  ![31338, 84532, 421614].includes(d.chainId) ||
-  ![d.token, d.loom, d.executor].every((a) => isAddress(a) && a !== zeroAddress) ||
-  !Number.isSafeInteger(d.fromBlock) ||
-  d.fromBlock < 0
-)
-  throw new Error("Unsupported deployment");
-const local = d.chainId === 31338;
-const owners = (env.OWNER_ALLOWLIST ?? "")
-  .split(",")
-  .map((s) => s.trim())
-  .filter(Boolean) as Address[];
-if (owners.some((a) => !isAddress(a)) || (!local && !owners.length))
-  throw new Error("Configure OWNER_ALLOWLIST");
 const endpoints = env.RPC_URLS_FILE ? readFileSync(env.RPC_URLS_FILE, "utf8").trim() : env.RPC_URLS;
-const urls = (endpoints || d.rpc).split(",").map((s) => s.trim());
-for (const url of urls) {
-  if (!URL.canParse(url)) throw new Error("Invalid RPC URL");
-  const target = new URL(url);
-  if (
-    local ? !["127.0.0.1", "localhost", "[::1]"].includes(target.hostname) : target.protocol !== "https:"
-  )
-    throw new Error("Use loopback for local RPC and HTTPS for testnets");
-}
+const { local, open, owners, urls, dailyLimit, depth } = operatorPolicy(d, env, endpoints);
 const key =
   env.EXECUTOR_KEY_FILE && !local ? readFileSync(env.EXECUTOR_KEY_FILE, "utf8").trim() : undefined;
-if (!local && (!key || !/^0x[0-9a-fA-F]{64}$/.test(key) || env.ENABLE_TESTNET !== String(d.chainId)))
+if (!local && (!key || !/^0x[0-9a-fA-F]{64}$/.test(key)))
   throw new Error("Set EXECUTOR_KEY_FILE and ENABLE_TESTNET to the target chain ID");
 const account = key ? privateKeyToAccount(key as Hex) : undefined;
 if (account && !isAddressEqual(account.address, d.executor)) throw new Error("Executor mismatch");
-const depth = positive(env.CONFIRMATIONS, local ? 2 : 24);
 const cadence = polling(local, env);
 const store = new Store(
   database(),
   `${d.chainId}:${d.loom.toLowerCase()}`,
   `${d.chainId}:${d.executor.toLowerCase()}`,
+  dailyLimit,
 );
 const rpc = new Providers(d, urls);
 const worker = new Worker(store, rpc, {
@@ -66,7 +40,7 @@ const worker = new Worker(store, rpc, {
   balancePollSeconds: cadence.idleMs > cadence.activeMs ? Math.max(5, cadence.idleMs / 1000) : 5,
 });
 const progress = { head: 0, tick: 0, heartbeatMs: 30000 };
-const server = api(store, rpc, progress, owners);
+const server = api(store, rpc, progress, owners, open);
 const log = (event: string, data: Record<string, unknown> = {}) =>
   console.info(
     JSON.stringify({

@@ -14,6 +14,7 @@ import {
   TransactionReceiptNotFoundError,
   zeroAddress,
 } from "viem";
+import { fieldnet } from "./config.js";
 import { failure, PolicyError, type Providers } from "./rpc.js";
 import type { Intent, Lease, Occurrence, Store } from "./store.js";
 
@@ -88,8 +89,11 @@ export class Worker {
       account: this.policy.account ?? d.executor,
       chain: defineChain({
         id: d.chainId,
-        name: "Relayloom",
-        nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 },
+        name: d.chainId === fieldnet ? "Fieldnet Testnet" : "Relayloom",
+        nativeCurrency:
+          d.chainId === fieldnet
+            ? { name: "Test Ether", symbol: "TETH", decimals: 18 }
+            : { name: "Ether", symbol: "ETH", decimals: 18 },
         rpcUrls: { default: { http: [] } },
       }),
       transport: custom({ request: client.request }, { retryCount: 0 }),

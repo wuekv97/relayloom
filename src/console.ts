@@ -2,6 +2,7 @@ import type { Deployment, Permission } from "@relayloom/sdk";
 import { type Address, isAddress, zeroAddress } from "viem";
 import type { Status } from "../engine/src/types";
 import { network } from "./network";
+import { liveTestnet } from "./routes";
 import { readVault } from "./snapshot";
 
 export { total } from "./snapshot";
@@ -54,6 +55,19 @@ export function timestamp(t: bigint | number, full = false) {
 }
 export function source(d: Deployment) {
   if (import.meta.env.VITE_WALLET_READONLY === "true") throw Error("Read-only console");
+  if (liveTestnet) {
+    const endpoint = new URL(d.rpc);
+    if (
+      !isAddress(d.owner) ||
+      d.owner === zeroAddress ||
+      endpoint.pathname !== "/rpc" ||
+      endpoint.username ||
+      endpoint.password ||
+      endpoint.search ||
+      endpoint.hash
+    )
+      throw Error("Invalid public deployment.");
+  }
   const net = network(d.chainId, 31338, Number(import.meta.env.VITE_ANVIL_PORT ?? 8546), d.rpc);
   if (
     ![d.token, d.loom, d.executor].every((v) => isAddress(v) && v !== zeroAddress) ||
@@ -65,9 +79,13 @@ export function source(d: Deployment) {
   )
     throw Error("Invalid deployment");
   const { client } = net;
-  const api = import.meta.env.VITE_ENGINE_URL ?? (net.demo ? "http://127.0.0.1:8787" : "");
+  const api = liveTestnet
+    ? ""
+    : (import.meta.env.VITE_ENGINE_URL ?? (net.demo ? "http://127.0.0.1:8787" : ""));
   async function load(owner: Address) {
-    return readVault(client, d, owner);
+    const vault = await readVault(client, d, owner);
+    if (liveTestnet && vault.blockNumber < BigInt(d.fromBlock)) throw Error("RPC is behind deployment.");
+    return vault;
   }
   async function observe(owner: Address) {
     const res = await fetch(api + "/v1/status?owner=" + owner, {

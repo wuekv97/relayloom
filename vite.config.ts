@@ -5,8 +5,12 @@ export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd());
   const wallet = env.VITE_WALLET_READONLY === "true";
   const planner = env.VITE_PLANNER_ONLY === "true";
-  if (wallet && planner) throw Error("The wallet console and standalone planner are separate builds.");
-  const standalone = wallet || planner;
+  const live = env.VITE_LIVE_TESTNET === "true";
+  if ([wallet, planner, live].filter(Boolean).length > 1) throw Error("Choose exactly one hosted mode.");
+  if (!live && env.VITE_FIELDNET === "true") throw Error("Fieldnet requires VITE_LIVE_TESTNET=true.");
+  // Live manifests are provisioned by the host. A local Anvil manifest must
+  // never accidentally ship with an otherwise valid public artifact.
+  const standalone = wallet || planner || live;
   return {
     plugins: [
       react(),

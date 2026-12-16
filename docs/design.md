@@ -4,7 +4,15 @@ The [product page](../about.html) lets you try a weekly schedule without an acco
 
 [Product page on desktop](../portfolio-assets/about-1440.png) · [Product page on mobile](../portfolio-assets/about-390.png) · [Console on desktop](../portfolio-assets/overview-1440.png) · [Console on mobile](../portfolio-assets/overview-390.png)
 
-## Public console
+## Live testnet console
+
+Build with `VITE_LANDING_ROOT=true VITE_LIVE_TESTNET=true` for Base Sepolia. Add `VITE_FIELDNET=true` for Fieldnet Testnet. Serve `about.html` at `/` and `index.html` at `/console`, with the [deployment manifest](deploy.md), HTTPS RPC and `/v1/status` on the same origin. All six pages open on the operator test vault. The browser reads the owner's actual chain state, shows the latest observed block and backs off on errors. Background polling pauses in hidden tabs.
+
+**Connect wallet** opens the provider picker at `/console#connect`. Selecting a wallet requests the test network and switches the console to that account. On Fieldnet, accounts below 0.001 TETH can request test gas using **Get test gas**. A designated permission requires confirmed operator sponsorship. You can instead choose **Permissionless** and submit a due payment yourself with **Run payment**. Both networks use test dUSD.
+
+With the SDK, contracts and app built, run `node tests/live-testnet.mjs dist` for Base Sepolia or append `fieldnet` for Fieldnet. These tests use an isolated loopback chain and a browser wallet fixture.
+
+## Read-only console
 
 Build with `VITE_LANDING_ROOT=true VITE_WALLET_READONLY=true`. The two entries at `/` and `/console` keep the same instrument, mixer and navigation as the local product. **Launch console** opens the captured example vault. **Connect wallet** opens the provider picker without requesting access. Selecting a provider requests accounts and reads the current chain and native balance. Changing network or account clears the session and invites the visitor to reconnect.
 
@@ -32,13 +40,13 @@ The [mixer](../src/Mixer.tsx) shows eight closing balances. Selecting a column p
 
 ## Test console
 
-With both flags unset, `/about.html` opens the product page and `/` opens the console. The [rule bank](../src/Overview.tsx) shows eight permissions per page. Selecting a key changes the display without sending a transaction. The display opens the permission details. Selection follows the rule ID through data refreshes.
+With the build flags unset, `/about.html` opens the product page and `/` opens the console. The [rule bank](../src/Overview.tsx) shows eight permissions per page. Selecting a key changes the display without sending a transaction. The display opens the permission details. Selection follows the rule ID through data refreshes.
 
 The wordmark links back to the product page. Launch the console to inspect the local seeded vault in read-only mode. Connect a wallet for deposits, withdrawals and new rules. A signed permission includes the exact recipient amounts, executor policy, time window, nonce and limits. The review dialog shows the contract and chain. If activation fails after signing, the same tab keeps the public terms and offers a retry or nonce invalidation. It never saves the signature. Revoke a registered rule from its detail view.
 
 The [wallet picker](../src/Wallet.tsx) listens for [EIP-6963](https://eips.ethereum.org/EIPS/eip-6963) announcements and supports older injected providers. The selected provider handles account access, network changes and signing. Provider names are self-reported. The address fingerprint is a visual aid. Check the full address and chain before signing.
 
-On a remote testnet, the [console](../src/Pilot.tsx) waits for a connected wallet before polling. A designated rule requires confirmed sponsorship for this owner and an active worker. The console rechecks before requesting a signature. If sponsorship is unavailable, you can explicitly choose permissionless execution and arrange for someone to submit payments.
+In the default build on a remote testnet, the [console](../src/Pilot.tsx) waits for a connected wallet before polling. A designated rule requires confirmed sponsorship for this owner and an active worker. The console rechecks before requesting a signature. If sponsorship is unavailable, you can explicitly choose permissionless execution and arrange for someone to submit payments.
 
 [Wallet selection](../portfolio-assets/wallet-choice-1440.png) · [Mobile selection](../portfolio-assets/wallet-choice-390.png) · [Account](../portfolio-assets/connected-wallet-1440.png) · [Mobile account](../portfolio-assets/connected-wallet-390.png)
 

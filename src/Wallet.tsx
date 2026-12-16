@@ -7,7 +7,7 @@ import { DisplayNumber } from "./DisplayNumber";
 import { decimal, short, useData, type useWallet } from "./network";
 import { useWalletOptions, type WalletOption } from "./providers";
 import { walletNetwork } from "./reader";
-import { walletReadOnly } from "./routes";
+import { fieldnet, gasToken, liveTestnet, walletReadOnly } from "./routes";
 
 type Connection = ReturnType<typeof useWallet>;
 type WalletProps = {
@@ -93,6 +93,14 @@ function Picker({ s, w, close, explore }: WalletProps) {
           </div>
         </div>
       )}
+      {liveTestnet && (
+        <p>
+          {fieldnet
+            ? "Connect a test wallet to request TETH for gas."
+            : "Use a test wallet with ETH on Base Sepolia for gas."}{" "}
+          dUSD has no monetary value.
+        </p>
+      )}
       {walletReadOnly && (
         <p>
           View your address and native balance on the network selected in your wallet. No signatures,
@@ -112,7 +120,7 @@ function Picker({ s, w, close, explore }: WalletProps) {
           <div>
             <b>No browser wallet detected</b>
             <p>
-              {walletReadOnly
+              {walletReadOnly || liveTestnet
                 ? "Open this site in your wallet’s browser or enable a wallet extension and scan again."
                 : "Enable your wallet extension, then scan again."}
             </p>
@@ -149,7 +157,7 @@ function Picker({ s, w, close, explore }: WalletProps) {
           <ArrowRight />
         </button>
       )}
-      {!walletReadOnly && s.net.demo && (
+      {!walletReadOnly && !liveTestnet && s.net.demo && (
         <>
           <h3>Local signer</h3>
           <button
@@ -176,7 +184,9 @@ function Picker({ s, w, close, explore }: WalletProps) {
             : "Confirm the connection in " + waiting + "…"
           : walletReadOnly
             ? "The example vault stays separate from your wallet."
-            : "Your wallet may ask to switch networks. No signature is needed."}
+            : liveTestnet
+              ? "Your wallet may ask to add or switch networks. Connecting needs no signature."
+              : "Your wallet may ask to switch networks. No signature is needed."}
       </p>
     </div>
   );
@@ -306,7 +316,17 @@ function Account({
         <Fingerprint address={address} />
       </div>
       <div className="address-row">
-        <span>{address}</span>
+        {liveTestnet && s.net.chain.blockExplorers ? (
+          <a
+            href={s.net.chain.blockExplorers.default.url + "/address/" + address}
+            target="_blank"
+            rel="noreferrer"
+          >
+            {address}
+          </a>
+        ) : (
+          <span>{address}</span>
+        )}
         <CopyValue value={address} label="address" />
       </div>
       <dl>
@@ -332,11 +352,13 @@ function Account({
               "Reading…"
             ) : (
               <details className="gas-amount">
-                <summary data-native-balance title={formatEther(gas.data) + " ETH"}>
+                <summary data-native-balance title={formatEther(gas.data) + " " + gasToken}>
                   {gas.data > 0n && gas.data < 100000000000000n ? "<0.0001" : decimal(gas.data, 18, 4)}{" "}
-                  ETH
+                  {gasToken}
                 </summary>
-                <small>{formatEther(gas.data)} ETH</small>
+                <small>
+                  {formatEther(gas.data)} {gasToken}
+                </small>
               </details>
             )}
           </dd>

@@ -13,7 +13,7 @@ import { cadence, type Snapshot, type Source, timestamp, total } from "./console
 import { decimal, message, units, type useWallet } from "./network";
 import { ExecutionSupport, sponsorship } from "./Pilot";
 import { recovery } from "./recovery";
-import { walletReadOnly } from "./routes";
+import { liveTestnet, walletReadOnly } from "./routes";
 import { SignerLine } from "./Wallet";
 
 type Props = { s: Source; m: Snapshot; w: ReturnType<typeof useWallet>; close: () => void };
@@ -380,7 +380,7 @@ export function Composer({ s, w, m, eligible, close }: Props & { eligible?: bool
   if (!walletReadOnly && grant)
     return (
       <>
-        <h3 className="intent">
+        <h3 className="intent" ref={liveTestnet ? focusPreview : undefined} tabIndex={-1}>
           <ShieldCheck />
           Review permission · EIP-712
         </h3>
@@ -582,7 +582,9 @@ export function Composer({ s, w, m, eligible, close }: Props & { eligible?: bool
           <option value="worker" disabled={!designated}>
             {designated ? "Designated executor" : "Designated executor · unavailable"}
           </option>
-          <option value="any">Permissionless</option>
+          <option value="any">
+            {liveTestnet ? "Permissionless · anyone can pay gas" : "Permissionless"}
+          </option>
         </select>
       </label>
       {!walletReadOnly && !s.net.demo && <ExecutionSupport eligible={eligible} open={open} />}

@@ -1,14 +1,25 @@
 # Relayloom
 
-Set up recurring token payments, review spending caps and inspect execution history. The [hosted console](https://relayloom.app/console) opens an example vault and supports read-only browser wallets. The local console uses a Solidity vault and a PostgreSQL worker to execute and reconcile authorized payments.
+Set up recurring token payments, review spending caps and inspect execution history. The [hosted console](https://relayloom.app/console) opens the operator’s live test vault on Fieldnet. Connecting a browser wallet selects your own account. A Solidity vault and a PostgreSQL-backed worker execute and reconcile authorized test payments.
 
 ![Relayloom console showing real seeded Anvil authorizations, spending limits and scheduled execution slots](portfolio-assets/overview-1440.png)
 
 [Product page](portfolio-assets/about-1440.png) · [Mobile console](portfolio-assets/overview-390.png) · [Watch the local demo](portfolio-assets/demo.mp4) · [SDK reference](sdk/README.md) · [Authorization schema](docs/authorization.md) · [Execution state machine](docs/engine.md) · [Threat model](docs/threat-model.md)
 
-**Test infrastructure.** dUSD is freely mintable and has no backing. The reference scheduler is centrally operated. A grant with a zero executor lets anyone pay gas to execute the exact authorized operation. No testnet service or external audit is claimed.
+**Test infrastructure.** dUSD is freely mintable and has no backing. The reference scheduler is centrally operated. A grant with a zero executor lets anyone pay gas to execute the exact authorized operation. Fieldnet is a single-operator test network. No production service or independent audit is claimed.
 
-## Build the hosted console
+## Live console
+
+The [console](https://relayloom.app/console) uses Fieldnet Testnet (827449), with TETH for gas and dUSD for payments. Use a separate test account, select **Connect wallet**, confirm the network and choose **Get test gas** for an empty account. Create a vault, mint test dUSD, approve a deposit and review a new automation. Your wallet signs the rule and submits its activation. A designated executor polls for due slots after the browser is closed, subject to the [operator limits](docs/operations.md). A permissionless rule can also be executed by another signer when due.
+
+```bash
+npm ci
+VITE_LANDING_ROOT=true VITE_LIVE_TESTNET=true VITE_FIELDNET=true npm run build
+```
+
+Serve the verified deployment at `/deployment.json`, the chain gateway at `/rpc`, the test dispenser at `/faucet` and the read-only status endpoint at `/v1/status`. Serve `about.html` at `/` and `index.html` at `/console`. The app reads the vault from the selected chain and refreshes the indexed job history. Approval and execution checks use the contract state. The independent Base Sepolia build omits `VITE_FIELDNET` and needs its own manifest, RPC and funded worker.
+
+## Optional offline console
 
 ```bash
 npm ci
@@ -17,7 +28,7 @@ VITE_LANDING_ROOT=true VITE_WALLET_READONLY=true npm run build
 
 Serve `dist/about.html` at `/` and `dist/index.html` at `/console` over HTTPS. **Connect wallet** lets the user choose a browser wallet to view their address, current network and native balance. No private keys, signatures, network switches or transactions are requested. Wallets are optional. All six console pages, deposit and withdrawal previews, and rule review work without a wallet.
 
-The [sample](src/preview-data.ts) was captured on an isolated local chain. Its dUSD, permissions, activity and execution times describe the example vault. Connecting a wallet never attributes them to the visitor. The hosted build requires no local RPC, API server or worker. See [the capture script](tooling/capture-preview.ts) to regenerate the sample.
+The [sample](src/preview-data.ts) was captured on an isolated local chain. Its dUSD, permissions, activity and execution times describe the example vault. Connecting a wallet never attributes them to the visitor. The offline build requires no local RPC, API server or worker. See [the capture script](tooling/capture-preview.ts) to regenerate the sample.
 
 ## Optional standalone planner
 
@@ -94,7 +105,7 @@ npx playwright install chromium
 npm run local -- --test
 ```
 
-Local checks passed 10 planner tests, 16 Forge tests, three SDK unit tests, a separate SDK integration, 22 backend tests and 24 browser tests. Forge measured 24/24 Loom branches. Both historical testnet forks passed the contract suite. A local benchmark of 25 distinct payments measured median preparation at 12.25 ms with immediate mining. Polling, transaction inclusion and remote finality are separate costs. [Contract test methodology](docs/contracts-tests.md) and [worker evidence](docs/engine-tests.md) describe scope.
+Local checks passed 10 planner tests, 16 Forge tests, three SDK unit tests, a separate SDK integration, 27 backend tests and 24 browser tests. Forge measured 24/24 Loom branches. Both historical testnet forks passed the contract suite. A local benchmark of 25 distinct payments measured median preparation at 12.25 ms with immediate mining. Polling, transaction inclusion and remote finality are separate costs. [Contract test methodology](docs/contracts-tests.md) and [worker evidence](docs/engine-tests.md) describe scope.
 
 ## Deployment and recovery
 

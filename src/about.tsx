@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Manual } from "./Manual";
 import { Mixer } from "./Mixer";
-import { consolePath, plannerOnly, walletReadOnly } from "./routes";
+import { consolePath, liveTestnet, plannerOnly, testnetName, walletReadOnly } from "./routes";
 import { defaults, simulate, type Transport, weeks } from "./Schedule";
 import { Sequencer } from "./Sequencer";
 
@@ -79,10 +79,10 @@ function About() {
     <>
       <header className="wrap" id="top">
         <Logo />
-        <nav className={walletReadOnly ? "wallet-nav" : undefined}>
+        <nav className={walletReadOnly || liveTestnet ? "wallet-nav" : undefined}>
           <a href="#simulator">Mixer</a>
           <a href="#faq">Manual</a>
-          {walletReadOnly ? (
+          {walletReadOnly || liveTestnet ? (
             <>
               <a href={consolePath} className="console-link">
                 Console
@@ -110,9 +110,13 @@ function About() {
             <p>
               {plannerOnly
                 ? "Plan USDC payments for up to 16 recipients. Check your totals and export the dates to your calendar."
-                : walletReadOnly
-                  ? "Set a payment schedule for up to 16 wallets. Check each transfer against your balance and spending cap."
-                  : "Pay up to 16 wallets on a schedule. Set a spending cap and sign once. You can cancel at any time."}
+                : liveTestnet
+                  ? "Schedule dUSD payments to up to 16 wallets on " +
+                    testnetName +
+                    ". Test tokens have no monetary value."
+                  : walletReadOnly
+                    ? "Set a payment schedule for up to 16 wallets. Check each transfer against your balance and spending cap."
+                    : "Pay up to 16 wallets on a schedule. Set a spending cap and sign once. You can cancel at any time."}
             </p>
             <div className="actions">
               <a href={target} className="primary">

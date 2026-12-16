@@ -14,7 +14,7 @@ import type { Status } from "../engine/src/types";
 import { CopyValue } from "./ConsoleNav";
 import type { Snapshot, Source } from "./console";
 import { decimal } from "./network";
-import { walletReadOnly } from "./routes";
+import { liveTestnet, walletReadOnly } from "./routes";
 
 export function VaultDetails({
   m,
@@ -218,7 +218,20 @@ export function Developers({ m, s }: { m: Snapshot; s: Source }) {
               <div key={k}>
                 <dt>{k}</dt>
                 <dd className="hash copyline">
-                  <span>{v}</span>
+                  {liveTestnet &&
+                  typeof v === "string" &&
+                  v.startsWith("0x") &&
+                  s.net.chain.blockExplorers ? (
+                    <a
+                      target="_blank"
+                      rel="noreferrer"
+                      href={s.net.chain.blockExplorers.default.url + "/address/" + v}
+                    >
+                      {v}
+                    </a>
+                  ) : (
+                    <span>{v}</span>
+                  )}
                   {typeof v === "string" && v.startsWith("0x") && <CopyValue value={v} label={k} />}
                 </dd>
               </div>
@@ -250,8 +263,12 @@ export function Developers({ m, s }: { m: Snapshot; s: Source }) {
         </h2>
         {[
           ["/v1/status?owner=" + m.owner, "/v1/status?owner=address", "Job history and service health"],
-          ["/health", "/health", "Worker readiness"],
-          ["/metrics", "/metrics", "Prometheus metrics"],
+          ...(liveTestnet
+            ? [["/deployment.json", "/deployment.json", "Contracts and network"]]
+            : [
+                ["/health", "/health", "Worker readiness"],
+                ["/metrics", "/metrics", "Prometheus metrics"],
+              ]),
         ].map(([path, label, summary]) =>
           walletReadOnly ? (
             <div className="endpoint" key={path}>
@@ -261,7 +278,12 @@ export function Developers({ m, s }: { m: Snapshot; s: Source }) {
               <CopyValue label={label} value={path} />
             </div>
           ) : (
-            <a key={path} href={s.api + path}>
+            <a
+              key={path}
+              href={s.api + path}
+              target={liveTestnet ? "_blank" : undefined}
+              rel="noreferrer"
+            >
               <span>GET</span>
               <code>{label}</code>
               <span>{summary}</span>

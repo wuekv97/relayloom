@@ -18,6 +18,7 @@ import {
 import { arbitrumSepolia, baseSepolia } from "viem/chains";
 import type { WalletOption } from "./providers";
 import { identity, readAccount, readBalance } from "./reader";
+import { fieldnet, gasToken, liveTestnet, testnetId, testnetName } from "./routes";
 
 // Keep this guard in the wallet module so the production bundler can drop
 // every viem signing and transaction action from a read-only build.
@@ -29,7 +30,9 @@ declare global {
   }
 }
 export function network(id: number, localId: number, port: number, rpc?: string) {
-  const local = id === localId;
+  if (liveTestnet && (id !== testnetId || !rpc || new URL(rpc).protocol !== "https:"))
+    throw Error("Invalid testnet configuration.");
+  const local = !liveTestnet && id === localId;
   const url = local ? "http://127.0.0.1:" + port : rpc;
   const chain = local
     ? defineChain({
@@ -38,15 +41,26 @@ export function network(id: number, localId: number, port: number, rpc?: string)
         nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 },
         rpcUrls: { default: { http: [url!] } },
       })
-    : [baseSepolia, arbitrumSepolia].find((c) => c.id === id);
+    : fieldnet
+      ? defineChain({
+          id: testnetId,
+          name: testnetName,
+          nativeCurrency: { name: "Test Ether", symbol: gasToken, decimals: 18 },
+          rpcUrls: { default: { http: [url!] } },
+        })
+      : [baseSepolia, arbitrumSepolia].find((c) => c.id === id);
   if (!chain) throw Error("Unsupported chain. Check deployment.json.");
   const client = createPublicClient({
     chain,
-    transport: http(url, { timeout: 6000, retryCount: 1, batch: true }),
+    transport: http(url, {
+      timeout: liveTestnet ? 12000 : 6000,
+      retryCount: 1,
+      batch: liveTestnet ? { batchSize: 24 } : true,
+    }),
     pollingInterval: local ? 500 : 2500,
     cacheTime: 0,
   });
-  const demo = local && ["127.0.0.1", "localhost"].includes(location.hostname);
+  const demo = !liveTestnet && local && ["127.0.0.1", "localhost"].includes(location.hostname);
   return { chain, client, demo };
 }
 export type Network = ReturnType<typeof network>;
@@ -154,7 +168,21 @@ export function useWallet(net: Network, refresh: () => void, onChange: () => voi
       if ((await wallet.getChainId()) !== chain.id) {
         if (choice === "local") throw Error("Unexpected local network.");
         if (signal.aborted) return false;
-        await wallet.switchChain({ id: chain.id });
+        try {
+          await wallet.switchChain({ id: chain.id });
+        } catch (e) {
+          // Only missing-chain errors can lead to the wallet's network setup
+          // dialog. A rejected switch or cancelled connection must stop here.
+          const cause =
+            e instanceof BaseError
+              ? e.walk((x) => typeof x === "object" && x !== null && "code" in x && x.code === 4902)
+              : undefined;
+          if (!liveTestnet || !cause || signal.aborted) throw e;
+          await wallet.addChain({ chain });
+          if (signal.aborted) return false;
+          if ((await wallet.getChainId()) !== chain.id && !signal.aborted)
+            await wallet.switchChain({ id: chain.id });
+        }
       }
       if (signal.aborted) return false;
       const [walletChain, publicChain, [active]] = await Promise.all([
@@ -277,10 +305,12 @@ export function useWallet(net: Network, refresh: () => void, onChange: () => voi
         </p>
       )}
       {(pending || notice) && <p className="notice">{pending || notice}</p>}
-      {hash && !pending && (
+      {hash && (!pending || liveTestnet) && (
         <small className="hash">
           {chain.blockExplorers ? (
-            <a href={chain.blockExplorers.default.url + "/tx/" + hash}>{hash}</a>
+            <a href={chain.blockExplorers.default.url + "/tx/" + hash} target="_blank" rel="noreferrer">
+              {hash}
+            </a>
           ) : (
             hash
           )}
@@ -352,18 +382,27 @@ export function useData<T>(
   useEffect(() => {
     if (!interval) return;
     let stopped = false,
+      failures = 0,
       timer: number;
+    setFailure("");
     async function load() {
       try {
         const value = await reader.current();
         if (!stopped) {
+          failures = 0;
           setData({ key, value });
           setFailure("");
         }
       } catch (e) {
-        if (!stopped) setFailure(message(e));
+        if (!stopped) {
+          failures++;
+          setFailure(message(e));
+        }
       }
-      if (!stopped && interval !== "once") timer = window.setTimeout(load, interval);
+      if (!stopped && interval !== "once") {
+        const delay = liveTestnet ? Math.min(120000, interval * 2 ** Math.min(failures, 4)) : interval;
+        timer = window.setTimeout(load, delay);
+      }
     }
     load();
     return () => {

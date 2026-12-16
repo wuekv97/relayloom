@@ -25,10 +25,11 @@ export async function scan({ chain, store, manifest: d, depth, owners, logRange 
   ).rows[0];
   const head = await chain.getBlock({ blockTag: "latest" });
   if (head.number < BigInt(d.fromBlock)) throw new Error("RPC behind deployment");
+  // A lagging fallback cannot prove a reorg. Wait for it to cover the
+  // checkpoint instead of replaying the complete deployment on every switch.
+  if (cursor && head.number < BigInt(cursor.height)) throw Error("RPC behind checkpoint");
   const rewind =
-    !!cursor &&
-    (head.number < BigInt(cursor.height) ||
-      (await chain.getBlock({ blockNumber: BigInt(cursor.height) })).hash !== cursor.hash);
+    !!cursor && (await chain.getBlock({ blockNumber: BigInt(cursor.height) })).hash !== cursor.hash;
   const fromBlock = cursor && !rewind ? BigInt(cursor.height) + 1n : BigInt(d.fromBlock);
   if (fromBlock > head.number)
     return { head: Number(head.number), time: Number(head.timestamp), behind: false, rewind };
@@ -49,25 +50,35 @@ export async function scan({ chain, store, manifest: d, depth, owners, logRange 
     logs.push(...decodeEvents(d.loom, page));
   }
   const changed = new Map<Hash, Address>();
-  const paid: { id: Hash; slot: number; owner: Address; hash: Hash; gas: bigint; height: number }[] = [];
+  const paid: {
+    id: Hash;
+    slot: number;
+    owner: Address;
+    hash: Hash;
+    gas: bigint | null;
+    height: number;
+  }[] = [];
   for (const log of logs) {
     if (log.eventName !== "Activated" && log.eventName !== "Executed" && log.eventName !== "Revoked")
       continue;
     const { id, owner } = log.args;
-    if (owners.length && !owners.some((a) => isAddressEqual(a, owner))) continue;
-    changed.set(id, owner);
+    const sponsored = !owners.length || owners.some((a) => isAddressEqual(a, owner));
+    if (sponsored) changed.set(id, owner);
     if (log.eventName === "Executed") {
       const hash = log.transactionHash!;
-      const receipt = await chain.getTransactionReceipt({ hash });
-      if (receipt.blockHash !== log.blockHash || receipt.status !== "success")
+      // An Executed log is already evidence of a successful settlement.
+      // Keep public self-paid history without creating work or making an
+      // additional receipt request for every unlisted address.
+      const receipt = sponsored ? await chain.getTransactionReceipt({ hash }) : undefined;
+      if (receipt && (receipt.blockHash !== log.blockHash || receipt.status !== "success"))
         throw new Error("Receipt moved");
       paid.push({
         id,
         owner,
         hash,
         slot: Number(log.args.slot),
-        gas: receipt.gasUsed,
-        height: Number(receipt.blockNumber),
+        gas: receipt?.gasUsed ?? null,
+        height: Number(log.blockNumber),
       });
     }
   }

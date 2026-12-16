@@ -14,11 +14,13 @@ npm run benchmark -w engine
 
 ## Verified scenarios
 
-The local campaign passed 22 backend tests and 24 browser tests. Backend integration tests use actual vault contracts, SDK signatures and local RPC broadcasts. The pilot browser fixture presents a Base Sepolia profile using reads from disposable Anvil. It never contacts a public chain or signs a transaction.
+The local backend campaign passed 27 tests. The earlier browser campaign passed 24 tests. Backend integration tests use actual vault contracts, SDK signatures and local RPC broadcasts. The pilot browser fixture presents a Base Sepolia profile using reads from disposable Anvil. It never contacts a public chain or signs a transaction.
 
 | Suite | Coverage |
 | --- | --- |
 | [Queue](../engine/test/queue.test.ts) | Fee bump and retry math, duplicate insertion, rollback, 30 competing leases for a single job, expired lease fencing, eight concurrent signer reservations and forced PostgreSQL session loss, file-mounted password handling |
+| [Operator](../engine/test/operator.test.ts) | Sepolia and Fieldnet policy isolation, one private-key execution on disposable Anvil with chain ID 827449, daily signing limits and recovery, self-paid logs without sponsored work, transient lag without replay |
+| [Deployment](../engine/test/deployment.test.ts) | Fee rejection before broadcast, two-contract deployment and discovery, protected manifest and endpoint redaction. All RPC requests go to a disposable local chain with ID 84532. |
 | [Polling](../engine/test/polling.test.ts) | Wake-up deadlines, idle heartbeats, pending work, bounded log ranges, checkpoint recovery, RPC counts and owner-specific sponsorship |
 | [Lifecycle](../engine/test/lifecycle.test.ts) | Restart around broadcast, reorganizations both before indexing and after depth threshold, revoked grant and reverted receipt, waiting and expiry, insufficient gas and dead letters, nonce conflict, actual fee replacement with mining paused, provider timeout and read-only API, sponsorship policy change and a pending owner withdrawal race with mining disabled |
 | [Wallet workflows](../tests/flows.spec.ts) | Missing wallet, EIP-6963 discovery with injected test providers, account changes after signing, clipboard, exact gas display, injected Anvil signer, network switching, vault creation if absent, mint, exact approval, deposit, invalid input, four EIP-712 authorizations, live one-time and treasury execution, execution explorer, conditional wait, revocation and withdrawal |

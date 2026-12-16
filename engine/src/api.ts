@@ -1,6 +1,7 @@
 import { createServer } from "node:http";
 import { createClient } from "redis";
 import { type Address, isAddress, isAddressEqual, zeroAddress } from "viem";
+import { fieldnet } from "./config.js";
 import type { Providers } from "./rpc.js";
 import type { Store } from "./store.js";
 import type { Status } from "./types.js";
@@ -46,6 +47,7 @@ export function api(
   rpc: Providers,
   progress: { head: number; tick: number; heartbeatMs?: number },
   owners: readonly Address[] = [],
+  open = false,
 ) {
   const cache = process.env.REDIS_URL
     ? createClient({
@@ -63,7 +65,8 @@ export function api(
   const server = createServer(async (req, res) => {
     res.setHeader("content-type", "application/json");
     res.setHeader("cache-control", "no-store");
-    res.setHeader("access-control-allow-origin", "*");
+    const local = rpc.deployment.chainId === 31338;
+    if (local) res.setHeader("access-control-allow-origin", "*");
     res.setHeader("x-content-type-options", "nosniff");
     const error = (status: number, message: string) => {
       res.statusCode = status;
@@ -76,6 +79,8 @@ export function api(
       if (owner !== null && !isAddress(owner)) return error(400, "Invalid owner");
       if (!["/health", "/metrics", "/v1/status"].includes(url.pathname))
         return error(404, "Unknown resource");
+      if (!local && url.pathname === "/v1/status" && url.searchParams.getAll("owner").length !== 1)
+        return error(400, "A single owner is required");
       const healthy =
         progress.tick > Date.now() - (progress.heartbeatMs ?? 30000) && rpc.providers.some((p) => p.ok);
       if (url.pathname === "/health") {
@@ -100,7 +105,10 @@ export function api(
         sponsored:
           owner !== null &&
           owner !== zeroAddress &&
-          (owners.length ? owners.some((address) => isAddressEqual(address, owner)) : chainId === 31338),
+          (owners.length
+            ? owners.some((address) => isAddressEqual(address, owner))
+            : local || (open && chainId === fieldnet)) &&
+          (await store.canSponsor()),
         head: progress.head,
         providers: rpc.providers,
         ...(await store.status(progress.head, owner ?? undefined)),

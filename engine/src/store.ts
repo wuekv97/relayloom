@@ -117,6 +117,7 @@ export class Store {
     readonly pool: pg.Pool,
     readonly scope: string,
     readonly signer: string,
+    readonly dailyLimit?: number,
   ) {}
 
   async transaction<T>(handler: (tx: PoolClient) => Promise<T>) {
@@ -151,7 +152,19 @@ export class Store {
         "insert into relayloom_migrations values(2) on conflict do nothing",
       );
       if (migration.rowCount) await tx.query(schema);
+      const budget = await tx.query("insert into relayloom_migrations values(3) on conflict do nothing");
+      if (budget.rowCount)
+        await tx.query(`create table if not exists daily_intents(
+        signer text, day date, used bigint not null, primary key(signer,day))`);
     });
+  }
+  async canSponsor() {
+    if (this.dailyLimit === undefined) return true;
+    const result = await this.pool.query(
+      "select from daily_intents where signer=$1 and day=(now() at time zone 'UTC')::date and used >= $2",
+      [this.signer, this.dailyLimit],
+    );
+    return result.rowCount === 0;
   }
   async heartbeat(windowMs = 30000) {
     await this.pool.query(
@@ -176,14 +189,17 @@ export class Store {
     const wake = await this.pool.query<{ busy: boolean; delay: number | null }>(
       `
       select exists(select from outbox where scope=$1)
-          or exists(select from jobs where scope=$1 and state='confirmed') as busy,
-        min(greatest(
+          or exists(select from jobs where scope=$1 and state='confirmed' and gas is not null) as busy,
+        case when exists(select from daily_intents where signer=$4
+          and day=(now() at time zone 'UTC')::date and used >= $5) then
+          extract(epoch from (date_trunc('day',now() at time zone 'UTC') + interval '1 day' - (now() at time zone 'UTC')))*1000
+        else min(greatest(
           slot::float8*1000 - greatest($2::float8,extract(epoch from now())*1000) - $3::float8,
           extract(epoch from retry_at-now())*1000
-        ))::float8 as delay
+        )) end::float8 as delay
       from jobs
       where scope=$1 and state in ('scheduled','retry','waiting','simulating')`,
-      [this.scope, tip * 1000, 2 * activeMs],
+      [this.scope, tip * 1000, 2 * activeMs, this.signer, this.dailyLimit ?? null],
     );
     const { busy, delay } = wake.rows[0]!;
     return busy ? activeMs : Math.max(activeMs, Math.min(idleMs, Math.floor(delay ?? idleMs)));
@@ -196,13 +212,15 @@ export class Store {
         select id,slot from jobs where scope=$1 and slot <= $2 and retry_at <= now()
         and state in ('scheduled','retry','waiting','simulating')
         and not exists(select from outbox where signer=$3)
+        and not exists(select from daily_intents where signer=$3
+          and day=(now() at time zone 'UTC')::date and used >= $5)
         order by retry_at,slot,id for update skip locked limit 1
       )
       update jobs j set lease=$4, retry_at=now()+interval '60 seconds',
         state='simulating',error=null,detail='Checking eligibility and gas'
       from selected s where j.scope=$1 and j.id=s.id and j.slot=s.slot
       returning j.id,j.slot::float8,j.owner,j.lease,j.attempts`,
-      [this.scope, now, this.signer, randomUUID()],
+      [this.scope, now, this.signer, randomUUID(), this.dailyLimit ?? null],
     );
     return result.rows[0];
   }
@@ -251,6 +269,17 @@ export class Store {
         key,
       );
       if (!current.rowCount) return false;
+      // Charge each new nonce reservation once under the same signer lock.
+      // Failed preparation rolls back, replacements keep their original nonce.
+      if (this.dailyLimit !== undefined) {
+        const charged = await tx.query(
+          `insert into daily_intents values($1,(now() at time zone 'UTC')::date,1)
+          on conflict(signer,day) do update set used=daily_intents.used+1
+          where daily_intents.used<$2`,
+          [this.signer, this.dailyLimit],
+        );
+        if (!charged.rowCount) return false;
+      }
       const intent = await prepare();
       const result = await tx.query(
         `insert into outbox(scope,id,slot,signer,nonce,raw,hash)

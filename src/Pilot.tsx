@@ -2,7 +2,7 @@ import { ArrowUpRight, RefreshCw, Wallet } from "lucide-react";
 import type { Status } from "../engine/src/types";
 import type { Source } from "./console";
 import { DisplayNumber } from "./DisplayNumber";
-import { homePath } from "./routes";
+import { gasToken, homePath, liveTestnet } from "./routes";
 
 // A matching executor address alone does not mean the operator has agreed
 // to sponsor this owner. An older or unavailable status service is unknown.
@@ -34,13 +34,19 @@ export function ExecutionSupport({
       <p>
         {open
           ? "Anyone can submit a due payment and pay gas. " +
-            (eligible ? "Operator timing is not guaranteed." : "Arrange execution yourself.")
+            (eligible
+              ? "Operator timing is not guaranteed."
+              : liveTestnet
+                ? "Open the rule and select Run payment when due."
+                : "Arrange execution yourself.")
           : eligible
             ? "The operator can cover payment runs. " +
-              (existing ? "Timing is not guaranteed." : "You pay test ETH to activate the rule.")
+              (existing ? "Timing is not guaranteed." : "You pay " + gasToken + " to activate the rule.")
             : existing
               ? "Only the designated executor can run this rule. Payments may remain pending."
-              : "Choose permissionless execution to arrange your own payment runs."}
+              : liveTestnet
+                ? "Choose Permissionless to submit due payments with your own gas."
+                : "Choose permissionless execution to arrange your own payment runs."}
       </p>
     </div>
   );

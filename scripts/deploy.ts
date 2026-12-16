@@ -13,6 +13,7 @@ import {
   createPublicClient,
   createWalletClient,
   defineChain,
+  encodeDeployData,
   type Hash,
   type Hex,
   http,
@@ -44,11 +45,13 @@ async function deploy() {
   if (!chain) throw new Error("Expected local, base-sepolia or arbitrum-sepolia");
   const demo = chain.id === local.id;
   const rpc = chain.rpcUrls.default.http[0];
-  const endpoint = demo ? rpc : (process.env.DEPLOY_RPC ?? rpc);
+  let endpoint = rpc as string;
   if (!demo) {
     if (process.env.CONFIRM_TESTNET !== target) throw new Error("Confirm chosen testnet explicitly");
     if (existsSync(`deployments/${target}.json`))
       throw new Error("Archive the existing deployment manifest before redeploying");
+    const file = process.env.DEPLOY_RPC_FILE;
+    endpoint = file ? readFileSync(file, "utf8").trim() : (process.env.DEPLOY_RPC ?? rpc);
     if (!URL.canParse(endpoint) || new URL(endpoint).protocol !== "https:")
       throw new Error("Use HTTPS for testnet RPC");
   }
@@ -77,8 +80,34 @@ async function deploy() {
       throw new Error("Use a distinct executor");
   }
   const owner = typeof signer === "string" ? signer : signer.address;
-  if (!demo && (await client.getBalance({ address: owner })) === 0n)
-    throw new Error("Deployer needs test ETH");
+  // Pin the transaction parameters that passed preflight. Re-read the nonce
+  // before the second contract so a concurrent use of the signer stops the run.
+  let expectedNonce: number | undefined;
+  async function preflight(data: Hex) {
+    if (demo) return {};
+    const maxFee = BigInt(process.env.DEPLOY_MAX_FEE_WEI ?? "20000000000");
+    const maxGas = BigInt(process.env.DEPLOY_MAX_GAS ?? "6000000");
+    if (maxFee <= 0n || maxGas <= 0n) throw new Error("Invalid deployment gas policy");
+    const [nonce, pending, balance, estimate, fees] = await Promise.all([
+      client.getTransactionCount({ address: owner, blockTag: "latest" }),
+      client.getTransactionCount({ address: owner, blockTag: "pending" }),
+      client.getBalance({ address: owner }),
+      client.estimateGas({ account: owner, data }),
+      client.estimateFeesPerGas({ type: "eip1559" }),
+    ]);
+    if (nonce !== pending || (expectedNonce !== undefined && nonce !== expectedNonce))
+      throw new Error("Reconcile pending or unexpected deployer transactions");
+    const gas = (estimate * 125n) / 100n;
+    if (gas > maxGas || fees.maxFeePerGas > maxFee) throw new Error("Deployment exceeds gas policy");
+    if (gas * fees.maxFeePerGas > balance) throw new Error("Deployer needs test ETH");
+    expectedNonce = nonce + 1;
+    return {
+      nonce,
+      gas,
+      maxFeePerGas: fees.maxFeePerGas,
+      maxPriorityFeePerGas: fees.maxPriorityFeePerGas,
+    };
+  }
 
   function bytecode(name: string): Hex {
     const artifact = JSON.parse(readFileSync(`contracts/out/${name}.sol/${name}.json`, "utf8"));
@@ -91,20 +120,28 @@ async function deploy() {
       timeout: 180000,
     });
     if (receipt.status !== "success") throw new Error(`Reverted: ${hash}`);
+    if (receipt.transactionHash !== hash) throw new Error("Deployment transaction was replaced");
     return receipt;
   }
+  const tokenCreation = { abi: tokenAbi, bytecode: bytecode("DemoUSD") } as const;
   const tokenTx = await wait(
-    await wallet.deployContract({ account: signer, abi: tokenAbi, bytecode: bytecode("DemoUSD") }),
+    await wallet.deployContract({
+      account: signer,
+      ...tokenCreation,
+      ...(await preflight(encodeDeployData(tokenCreation))),
+    }),
   );
   const token = tokenTx.contractAddress;
   if (!token) throw new Error("Token creation failed");
   console.log("DemoUSD", token, tokenTx.transactionHash);
+  if ((await client.readContract({ address: token, abi: tokenAbi, functionName: "decimals" })) !== 6)
+    throw new Error("Unexpected token decimals");
+  const loomCreation = { abi: loomAbi, bytecode: bytecode("Loom"), args: [token] } as const;
   const loomTx = await wait(
     await wallet.deployContract({
       account: signer,
-      abi: loomAbi,
-      bytecode: bytecode("Loom"),
-      args: [token],
+      ...loomCreation,
+      ...(await preflight(encodeDeployData(loomCreation))),
     }),
   );
   const loom = loomTx.contractAddress;
@@ -188,7 +225,7 @@ async function deploy() {
   const directory = demo ? "public" : "deployments";
   mkdirSync(directory, { recursive: true });
   const path = demo ? "public/deployment.json" : `deployments/${target}.json`;
-  writeFileSync(path, JSON.stringify(deployment, null, 2) + "\n");
+  writeFileSync(path, JSON.stringify(deployment, null, 2) + "\n", { flag: demo ? "w" : "wx" });
   console.log("Saved", path);
 }
 try {

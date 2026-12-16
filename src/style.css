@@ -837,6 +837,7 @@ footer button {
   gap: 13px;
 }
 .kind small {
+  display: block;
   font-weight: 400;
 }
 .tile {
@@ -2591,4 +2592,117 @@ dialog:has(.provider-picker, .account-view) {
 }
 .preview-revoke p {
   margin-top: 0;
+}
+.network-strip,
+.network-stamp,
+.network-wallet,
+.network-stamp a,
+.claim-status,
+.self-run strong {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.network-strip {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  margin: -14px 0 18px;
+  color: #51524e;
+  font: 12px / 1.55 var(--mono);
+  gap: 2px 14px;
+}
+.network-strip b,
+.self-run strong {
+  font:
+    580 13px "Geist Variable",
+    sans-serif;
+  color: var(--ink);
+}
+.network-strip b {
+  white-space: nowrap;
+}
+.network-wallet {
+  flex-wrap: wrap;
+  gap: 4px 14px;
+}
+.network-stamp a {
+  text-decoration: none;
+  gap: 4px;
+}
+.network-stamp a:hover {
+  text-decoration: underline;
+}
+.network-stamp svg {
+  width: 14px;
+  height: 14px;
+}
+.network-strip .text {
+  font:
+    550 13px "Geist Variable",
+    sans-serif;
+  color: var(--red);
+}
+.network-strip .text:last-child {
+  width: 30px;
+  color: var(--ink);
+}
+.network-strip .claim-status,
+.network-strip [role="alert"] {
+  flex: 0 0 100%;
+  margin-top: 5px;
+}
+.live-bank {
+  width: 100%;
+  display: grid;
+  font-size: 12px;
+  line-height: 1.35;
+  color: #e4ddcd;
+}
+.live-bank strong {
+  font: 400 27px var(--mono);
+  letter-spacing: -0.04em;
+  color: var(--light);
+  overflow-wrap: anywhere;
+}
+.self-run {
+  border-block: 1px solid var(--line);
+  padding-block: 15px;
+}
+.self-run .full {
+  margin-top: 0;
+}
+.self-run strong svg {
+  width: 16px;
+  height: 16px;
+}
+.self-run p {
+  font-size: 12px;
+  margin: 9px 0 0;
+}
+@media (max-width: 770px) {
+  .network-strip {
+    margin: 0 0 12px;
+    font-size: 11px;
+  }
+  .network-stamp,
+  .network-wallet {
+    width: 100%;
+    justify-content: space-between;
+    gap: 4px;
+  }
+  .network-wallet .text {
+    font-size: 12px;
+  }
+  .network-wallet span {
+    max-width: calc(100% - 35px);
+  }
+  .network-strip b {
+    font-size: 12px;
+  }
+  .live-bank strong {
+    font-size: 22px;
+  }
+  .live-bank {
+    font-size: 11px;
+  }
 }

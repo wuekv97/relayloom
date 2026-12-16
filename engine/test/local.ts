@@ -33,12 +33,16 @@ export async function port() {
   return address.port;
 }
 
-export async function local() {
+export async function local(chainId = 31338) {
   const tcp = await port();
   const executable = `../node_modules/@foundry-rs/anvil-${process.platform}-${process.arch}/bin/anvil`;
-  const processNode = spawn(executable, ["--silent", "--chain-id", "31338", "--port", String(tcp)], {
-    stdio: "ignore",
-  });
+  const processNode = spawn(
+    executable,
+    ["--silent", "--chain-id", String(chainId), "--port", String(tcp)],
+    {
+      stdio: "ignore",
+    },
+  );
   const pool = database();
   const close = async () => {
     processNode.kill();
@@ -47,7 +51,7 @@ export async function local() {
   try {
     const url = `http://127.0.0.1:${tcp}`;
     const chain = defineChain({
-      id: 31338,
+      id: chainId,
       name: "Anvil",
       nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 },
       rpcUrls: { default: { http: [url] } },
@@ -57,7 +61,7 @@ export async function local() {
     const dev = createTestClient({ ...config, mode: "anvil" });
     const wallet = createWalletClient(config);
     for (let i = 0; i < 100; i++) {
-      if ((await client.getChainId().catch(() => 0)) === 31338) break;
+      if ((await client.getChainId().catch(() => 0)) === chainId) break;
       await wait(30);
     }
     const accounts = await wallet.getAddresses();
