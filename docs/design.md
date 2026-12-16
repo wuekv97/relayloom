@@ -1,8 +1,14 @@
 # Relayloom interface
 
-The [product page](../about.html) lets you try a weekly schedule without an account. The [second entry point](../src/boot.tsx) opens either a standalone planner or the test console. The same eight keys select a week, a planned payment or a signed permission.
+The [product page](../about.html) lets you try a weekly schedule without an account. The [second entry point](../src/boot.tsx) opens the hosted console, the local test console or an optional standalone planner. The same eight keys select a week, a planned payment or a signed permission.
 
 [Product page on desktop](../portfolio-assets/about-1440.png) · [Product page on mobile](../portfolio-assets/about-390.png) · [Console on desktop](../portfolio-assets/overview-1440.png) · [Console on mobile](../portfolio-assets/overview-390.png)
+
+## Public console
+
+Build with `VITE_LANDING_ROOT=true VITE_WALLET_READONLY=true`. The two entries at `/` and `/console` keep the same instrument, mixer and navigation as the local product. **Launch console** opens the captured example vault. **Connect wallet** opens the provider picker without requesting access. Selecting a provider requests accounts and reads the current chain and native balance. Changing network or account clears the session and invites the visitor to reconnect.
+
+The overview, vault, automation list, executions, infrastructure and developer pages all use the same local [capture](../src/preview-data.ts). Previewing a new rule, revocation or balance change leaves that capture intact. Only the connected account panel uses the visitor’s address. To run the packaged console tests after a hosted build, use `node tests/read-only.mjs dist`.
 
 ## Standalone planner
 

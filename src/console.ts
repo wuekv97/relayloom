@@ -1,9 +1,10 @@
-import { type Deployment, loomAbi, type Permission, tokenAbi } from "@relayloom/sdk";
+import type { Deployment, Permission } from "@relayloom/sdk";
 import { type Address, isAddress, zeroAddress } from "viem";
 import type { Status } from "../engine/src/types";
 import { network } from "./network";
+import { readVault } from "./snapshot";
 
-export const total = (p: Permission) => p.amounts.reduce((a, b) => a + b, 0n);
+export { total } from "./snapshot";
 export function description(p: Permission) {
   return p.recipients.length > 1
     ? "Treasury distribution"
@@ -52,6 +53,7 @@ export function timestamp(t: bigint | number, full = false) {
   return utcParts(t, full).join(", ");
 }
 export function source(d: Deployment) {
+  if (import.meta.env.VITE_WALLET_READONLY === "true") throw Error("Read-only console");
   const net = network(d.chainId, 31338, Number(import.meta.env.VITE_ANVIL_PORT ?? 8546), d.rpc);
   if (
     ![d.token, d.loom, d.executor].every((v) => isAddress(v) && v !== zeroAddress) ||
@@ -65,53 +67,7 @@ export function source(d: Deployment) {
   const { client } = net;
   const api = import.meta.env.VITE_ENGINE_URL ?? (net.demo ? "http://127.0.0.1:8787" : "");
   async function load(owner: Address) {
-    if (
-      (await client.getChainId()) !== d.chainId ||
-      (
-        await client.readContract({ address: d.loom, abi: loomAbi, functionName: "token" })
-      ).toLowerCase() !== d.token.toLowerCase()
-    )
-      throw Error("Deployment mismatch");
-    const { number: blockNumber, timestamp: now } = await client.getBlock();
-    const contract = { address: d.loom, abi: loomAbi, blockNumber } as const;
-    const args = [owner] as const;
-    const [[created, balance], ids, wallet] = await Promise.all([
-      client.readContract({ ...contract, functionName: "vaults", args }),
-      client.readContract({ ...contract, functionName: "ids", args }),
-      client.readContract({
-        address: d.token,
-        abi: tokenAbi,
-        functionName: "balanceOf",
-        args,
-        blockNumber,
-      }),
-    ]);
-    const rules = await Promise.all(
-      [...ids].reverse().map(async (id) => {
-        const args = [id] as const;
-        const [p, [next, spent, revoked]] = await Promise.all([
-          client.readContract({ ...contract, functionName: "permission", args }),
-          client.readContract({ ...contract, functionName: "status", args }),
-        ]);
-        const status = revoked
-          ? "Revoked"
-          : !next
-            ? "Complete"
-            : now > p.end
-              ? "Expired"
-              : p.minBalance > balance || balance < total(p)
-                ? "Waiting"
-                : "Active";
-        return {
-          id,
-          p,
-          next,
-          spent,
-          status,
-        };
-      }),
-    );
-    return { owner, created, balance, wallet, rules, now, blockNumber };
+    return readVault(client, d, owner);
   }
   async function observe(owner: Address) {
     const res = await fetch(api + "/v1/status?owner=" + owner, {

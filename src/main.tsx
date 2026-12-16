@@ -25,6 +25,7 @@ import { cadence, description, type Rule, type Source, source, timestamp, total 
 import { decimal, Modal, short, useData, usePolling, useWallet } from "./network";
 import { Balance, Metrics } from "./Overview";
 import { Entry, ExecutionSupport, sponsorship } from "./Pilot";
+import { walletReadOnly } from "./routes";
 import { Developers, Infra, VaultDetails } from "./Tools";
 import { Fingerprint, SignerLine, WalletPanel } from "./Wallet";
 
@@ -66,7 +67,13 @@ function App({ s }: { s: Source }) {
   useEffect(() => {
     document.title = page + " · Relayloom";
   }, [page]);
-  const [modal, setModal] = useState<View>();
+  const [modal, setModal] = useState<View | undefined>(() =>
+    walletReadOnly && location.hash === "#connect" ? "Wallet" : undefined,
+  );
+  useEffect(() => {
+    if (walletReadOnly && location.hash === "#connect")
+      history.replaceState(null, "", location.pathname + location.search);
+  }, []);
   const [filter, setFilter] = useState("All states");
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<"ascending" | "descending">("ascending");
@@ -74,13 +81,22 @@ function App({ s }: { s: Source }) {
   const w = useWallet(
     s.net,
     () => setRevision((x) => x + 1),
-    () => setModal((current) => (current ? "Wallet" : undefined)),
+    () => setModal((current) => (walletReadOnly ? current : current ? "Wallet" : undefined)),
   );
   const connected = !!w.address;
   const poll = usePolling(s.net.demo, connected);
-  const owner = w.address ?? (s.net.demo ? s.d.owner : zeroAddress);
-  const { data: m, refresh, failure } = useData(() => s.load(owner), owner, poll(4200, 15000), revision);
-  const telemetry = useData(() => s.observe(owner), owner, poll(2800, 10000), revision);
+  const owner = walletReadOnly ? s.d.owner : (w.address ?? (s.net.demo ? s.d.owner : zeroAddress));
+  const {
+    data: m,
+    refresh,
+    failure,
+  } = useData(() => s.load(owner), owner, walletReadOnly ? "once" : poll(4200, 15000), revision);
+  const telemetry = useData(
+    () => s.observe(owner),
+    owner,
+    walletReadOnly ? "once" : poll(2800, 10000),
+    revision,
+  );
   const health = telemetry.failure ? undefined : telemetry.data;
   const eligible = sponsorship(health);
   const jobs = health?.jobs ?? [];
@@ -115,7 +131,7 @@ function App({ s }: { s: Source }) {
   }
   function open(view: View) {
     w.clear();
-    setModal(typeof view === "string" && !w.address ? "Wallet" : view);
+    setModal(!walletReadOnly && typeof view === "string" && !w.address ? "Wallet" : view);
   }
   const detail =
     typeof modal === "object" && "p" in modal
@@ -148,11 +164,16 @@ function App({ s }: { s: Source }) {
         w={w}
         m={failure ? undefined : m}
         gasInterval={poll(6000, 20000)}
+        explore={() => {
+          w.clear();
+          setModal(undefined);
+          go("Overview");
+        }}
         close={() => setModal(undefined)}
       />
     </>
   );
-  if (!connected && !s.net.demo)
+  if (!walletReadOnly && !connected && !s.net.demo)
     return (
       <>
         <Entry
@@ -173,12 +194,16 @@ function App({ s }: { s: Source }) {
       <ConsoleNav page={page} go={go} open={open} m={m} disabled={!!modal}>
         <div className="actions">
           <button
-            className={"chain" + (failure ? " offline" : "")}
+            className={"chain" + (walletReadOnly ? " captured" : failure ? " offline" : "")}
             onClick={() => go("Infrastructure")}
-            title={"Network details · chain " + s.d.chainId}
+            title={
+              walletReadOnly
+                ? "Inspect recorded infrastructure"
+                : "Network details · chain " + s.d.chainId
+            }
           >
             <i />
-            {s.net.chain.name}
+            {walletReadOnly ? "Read only" : s.net.chain.name}
           </button>
           <button className="wallet" title={w.providerName} onClick={() => open("Wallet")}>
             {w.address ? <Fingerprint address={w.address} /> : <Wallet />}
@@ -207,7 +232,11 @@ function App({ s }: { s: Source }) {
                         ? "Operator telemetry"
                         : "Developer resources"}
               </h2>
-              {page === "Executions" && <p>Latest 100 indexed jobs · UTC</p>}
+              {walletReadOnly && m ? (
+                <p>Example vault · Recorded {timestamp(m.now, true)} UTC</p>
+              ) : (
+                page === "Executions" && <p>Latest 100 indexed jobs · UTC</p>
+              )}
             </div>
             <button
               className="cta"
@@ -236,7 +265,7 @@ function App({ s }: { s: Source }) {
         )}
         {m && (
           <>
-            {!s.net.demo && (overview || page === "Vault") && eligible !== true && (
+            {!walletReadOnly && !s.net.demo && (overview || page === "Vault") && eligible !== true && (
               <ExecutionSupport eligible={eligible} />
             )}
             {(overview || page === "Vault") && (
@@ -400,16 +429,30 @@ function App({ s }: { s: Source }) {
             )}
             {page === "Developers" && <Developers m={m} s={s} />}
             <footer>
-              <span>
-                {s.net.chain.name} · Block {String(m.blockNumber)} ·{" "}
-                {connected ? "Connected" : "Read only"} · {short(owner)}
-              </span>
-              <button className="text" onClick={() => go("Infrastructure")}>
-                <i className={health?.workers ? "" : "offline"} />
-                {health
-                  ? health.workers + " " + (health.workers === 1 ? "worker" : "workers") + " online"
-                  : "Check workers"}
-              </button>
+              {walletReadOnly ? (
+                <>
+                  <span>
+                    Example vault · {s.net.chain.name} block {String(m.blockNumber)} ·{" "}
+                    {timestamp(m.now, true)} UTC
+                  </span>
+                  <button className="text" onClick={() => go("Infrastructure")}>
+                    Recorded telemetry <ArrowUpRight />
+                  </button>
+                </>
+              ) : (
+                <>
+                  <span>
+                    {s.net.chain.name} · Block {String(m.blockNumber)} ·{" "}
+                    {connected ? "Connected" : "Read only"} · {short(owner)}
+                  </span>
+                  <button className="text" onClick={() => go("Infrastructure")}>
+                    <i className={health?.workers ? "" : "offline"} />
+                    {health
+                      ? health.workers + " " + (health.workers === 1 ? "worker" : "workers") + " online"
+                      : "Check workers"}
+                  </button>
+                </>
+              )}
             </footer>
           </>
         )}
@@ -435,9 +478,16 @@ function App({ s }: { s: Source }) {
           ) : typeof modal === "string" ? (
             m &&
             (modal === "New automation" ? (
-              <Composer key={owner} s={s} m={m} w={w} eligible={eligible} />
+              <Composer
+                key={owner}
+                s={s}
+                m={m}
+                w={w}
+                eligible={eligible}
+                close={() => setModal(undefined)}
+              />
             ) : (
-              <Transfer action={modal} s={s} m={m} w={w} />
+              <Transfer action={modal} s={s} m={m} w={w} close={() => setModal(undefined)} />
             ))
           ) : detail ? (
             <>
@@ -445,6 +495,7 @@ function App({ s }: { s: Source }) {
                 <Kind rule={detail} />
                 {badge(detail.status)}
               </div>
+              {walletReadOnly && <p className="preview-notice">Example vault · Recorded permission</p>}
               <Scope p={detail.p} />
               <p className="hash">{detail.id}</p>
               <p>
@@ -453,7 +504,7 @@ function App({ s }: { s: Source }) {
               {detail.p.executor !== zeroAddress &&
               detail.p.executor.toLowerCase() !== s.d.executor.toLowerCase() ? (
                 <p>External executor required.</p>
-              ) : !s.net.demo && ["Active", "Waiting"].includes(detail.status) ? (
+              ) : !walletReadOnly && !s.net.demo && ["Active", "Waiting"].includes(detail.status) ? (
                 <ExecutionSupport
                   eligible={eligible}
                   open={detail.p.executor === zeroAddress}
@@ -463,33 +514,46 @@ function App({ s }: { s: Source }) {
               {detail.status === "Waiting" && (
                 <p>Vault balance is below the transfer amount or minimum balance.</p>
               )}
-              {["Active", "Waiting"].includes(detail.status) && (
-                <>
-                  <SignerLine s={s} w={w} />
-                  <button
-                    className="danger full"
-                    disabled={!!w.pending || !!w.notice}
-                    onClick={() =>
-                      connected
-                        ? w.run(() =>
-                            w.send(
-                              s.d.loom,
-                              encodeFunctionData({
-                                abi: loomAbi,
-                                functionName: "revoke",
-                                args: [detail.id],
-                              }),
-                              "revocation",
-                            ),
-                          )
-                        : open("Wallet")
-                    }
-                  >
-                    <ShieldCheck />
-                    {connected ? "Revoke permanently" : "Connect to revoke"}
-                  </button>
-                </>
-              )}
+              {["Active", "Waiting"].includes(detail.status) &&
+                (walletReadOnly ? (
+                  <details className="preview-revoke">
+                    <summary>
+                      <ShieldCheck />
+                      Preview revocation
+                    </summary>
+                    <p>
+                      Revoking this rule would permanently stop its future runs. The{" "}
+                      {decimal(detail.spent)} dUSD already spent would remain paid. This example stays
+                      unchanged.
+                    </p>
+                  </details>
+                ) : (
+                  <>
+                    <SignerLine s={s} w={w} />
+                    <button
+                      className="danger full"
+                      disabled={!!w.pending || !!w.notice}
+                      onClick={() =>
+                        connected
+                          ? w.run(() =>
+                              w.send(
+                                s.d.loom,
+                                encodeFunctionData({
+                                  abi: loomAbi,
+                                  functionName: "revoke",
+                                  args: [detail.id],
+                                }),
+                                "revocation",
+                              ),
+                            )
+                          : open("Wallet")
+                      }
+                    >
+                      <ShieldCheck />
+                      {connected ? "Revoke permanently" : "Connect to revoke"}
+                    </button>
+                  </>
+                ))}
               <h3>Execution history</h3>
               {!jobs.some((j) => j.id === detail.id) && (
                 <p>{health ? "No recent indexed executions." : "Execution data unavailable."}</p>
@@ -500,6 +564,7 @@ function App({ s }: { s: Source }) {
             job && (
               <>
                 {badge(job.state)}
+                {walletReadOnly && <p className="preview-notice">Example vault · Recorded execution</p>}
                 <p className="hash">ID · {job.id}</p>
                 {job.hash && (
                   <p className="hash">
@@ -539,6 +604,11 @@ function App({ s }: { s: Source }) {
   );
 }
 export function mountConsole(root: Root) {
+  if (walletReadOnly)
+    return import("./preview")
+      .then(({ previewSource }) => previewSource())
+      .then((s) => root.render(<App s={s} />))
+      .catch(() => root.render(<Entry />));
   return fetch("/deployment.json", { cache: "no-store", signal: AbortSignal.timeout(8000) })
     .then((r) => {
       if (!r.ok) throw Error("Missing deployment");

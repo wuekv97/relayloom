@@ -431,3 +431,24 @@ footer :focus-visible {
     width: 32px;
   }
 }
+
+.wallet-nav .launch {
+  white-space: nowrap;
+}
+@media (max-width: 680px) {
+  .wallet-nav .console-link {
+    display: none;
+  }
+}
+@media (max-width: 480px) {
+  .wallet-nav a:not(.launch) {
+    display: none;
+  }
+}
+@media (max-width: 360px) {
+  .wallet-nav .launch {
+    padding-inline: 10px;
+    font-size: 13px;
+    gap: 6px;
+  }
+}

@@ -1134,7 +1134,7 @@ pre {
 .endpoints h2 {
   margin-bottom: 20px;
 }
-.endpoints a {
+.endpoints :is(a, .endpoint) {
   display: flex;
   align-items: center;
   text-decoration: none;
@@ -1142,14 +1142,14 @@ pre {
   border-top: 1px solid var(--line);
   gap: 14px;
 }
-.endpoints a span:first-child {
+.endpoints :is(a, .endpoint) span:first-child {
   font: 12px var(--mono);
   color: var(--red);
 }
-.endpoints a code {
+.endpoints :is(a, .endpoint) code {
   font: 13px var(--mono);
 }
-.endpoints a span:last-of-type {
+.endpoints :is(a, .endpoint) span:last-of-type {
   margin-left: auto;
   color: var(--grey);
   font-size: 13px;
@@ -1914,7 +1914,7 @@ dialog .actions .cta {
     width: 20px;
     height: 20px;
   }
-  .endpoints a span:last-of-type {
+  .endpoints :is(a, .endpoint) span:last-of-type {
     display: none;
   }
   .endpoints svg {
@@ -2008,7 +2008,7 @@ dialog .actions .cta {
   .token-field .row {
     flex-wrap: wrap;
   }
-  .endpoints a code {
+  .endpoints :is(a, .endpoint) code {
     font-size: 12px;
   }
   .intent {
@@ -2541,4 +2541,54 @@ dialog:has(.provider-picker, .account-view) {
     padding: 14px;
     font-size: 12px;
   }
+}
+.chain.captured i {
+  background: #e8531c;
+  box-shadow: inset 0 1px 2px #91361466;
+}
+.wallet-reading {
+  margin: 8px 0;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 9px;
+}
+.wallet-reading small {
+  color: #46463f;
+}
+.preview-notice {
+  font-size: 13px;
+  color: #555449;
+  margin: 12px 0 16px;
+}
+.preview-notice b {
+  color: #8d3617;
+  font-weight: 580;
+}
+.preview-revoke {
+  margin: 18px 0;
+  border-block: 1px solid var(--line);
+}
+.preview-revoke summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  padding: 14px 0;
+  color: var(--red);
+  font-size: 13px;
+  font-weight: 560;
+}
+.preview-revoke summary svg {
+  width: 17px;
+  height: 17px;
+}
+.preview-revoke summary:after {
+  content: "+";
+  font: 16px var(--mono);
+  margin-left: auto;
+}
+.preview-revoke[open] summary:after {
+  content: "−";
+}
+.preview-revoke p {
+  margin-top: 0;
 }

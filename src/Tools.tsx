@@ -14,6 +14,7 @@ import type { Status } from "../engine/src/types";
 import { CopyValue } from "./ConsoleNav";
 import type { Snapshot, Source } from "./console";
 import { decimal } from "./network";
+import { walletReadOnly } from "./routes";
 
 export function VaultDetails({
   m,
@@ -44,7 +45,7 @@ export function VaultDetails({
             </dd>
           </div>
           <div>
-            <dt>Wallet balance</dt>
+            <dt>{walletReadOnly ? "Example wallet" : "Wallet balance"}</dt>
             <dd>{decimal(m.wallet)} dUSD</dd>
           </div>
           <div>
@@ -101,7 +102,11 @@ export function Infra({
             [Boxes, s.net.chain.name, "Block " + m.blockNumber],
             [Database, "Indexer", health ? "Block " + health.head : "Unknown"],
             [Layers3, "Queue", health ? health.queued + " queued" : "Unknown"],
-            [Cpu, "Workers", health ? health.workers + " online" : "Unknown"],
+            [
+              Cpu,
+              "Workers",
+              health ? health.workers + (walletReadOnly ? " at capture" : " online") : "Unknown",
+            ],
           ] as const
         ).map(([Icon, title, value]) => (
           <div key={title}>
@@ -122,10 +127,12 @@ export function Infra({
               <Server />
               Execution service
             </h2>
-            <button className="text" onClick={refresh}>
-              <RefreshCw />
-              Refresh
-            </button>
+            {!walletReadOnly && (
+              <button className="text" onClick={refresh}>
+                <RefreshCw />
+                Refresh
+              </button>
+            )}
           </div>
           <dl>
             {[
@@ -140,7 +147,11 @@ export function Infra({
               </div>
             ))}
           </dl>
-          <p>Scheduling is operator-run. Any executor can process a permissionless grant.</p>
+          <p>
+            {walletReadOnly
+              ? "These readings come from the recorded example. No worker runs in this console."
+              : "Scheduling is operator-run. Any executor can process a permissionless grant."}
+          </p>
         </section>
         <section className="box">
           <h2>
@@ -169,7 +180,11 @@ export function Infra({
               </div>
             ))}
           </dl>
-          <p>Chain and indexer heights update independently. Temporary differences are expected.</p>
+          <p>
+            {walletReadOnly
+              ? "Network and provider readings reflect the time of capture."
+              : "Chain and indexer heights update independently. Temporary differences are expected."}
+          </p>
         </section>
       </div>
     </>
@@ -189,7 +204,7 @@ export function Developers({ m, s }: { m: Snapshot; s: Source }) {
         <section className="box">
           <h2>
             <Boxes />
-            Deployment
+            {walletReadOnly ? "Example deployment" : "Deployment"}
           </h2>
           <dl>
             {Object.entries({
@@ -219,26 +234,41 @@ export function Developers({ m, s }: { m: Snapshot; s: Source }) {
             <CopyValue value={sample} label="TypeScript sample" />
           </div>
           <pre>{sample}</pre>
-          <p>Use a viem public client on {s.net.chain.name} with the Relayloom SDK.</p>
+          <p>
+            {walletReadOnly ? (
+              "Replace the example addresses with your local deployment before running."
+            ) : (
+              <>Use a viem public client on {s.net.chain.name} with the Relayloom SDK.</>
+            )}
+          </p>
         </section>
       </div>
       <section className="box endpoints">
         <h2>
           <Braces />
-          Read-only HTTP API
+          {walletReadOnly ? "Local API reference" : "Read-only HTTP API"}
         </h2>
         {[
           ["/v1/status?owner=" + m.owner, "/v1/status?owner=address", "Job history and service health"],
           ["/health", "/health", "Worker readiness"],
           ["/metrics", "/metrics", "Prometheus metrics"],
-        ].map(([path, label, summary]) => (
-          <a key={path} href={s.api + path}>
-            <span>GET</span>
-            <code>{label}</code>
-            <span>{summary}</span>
-            <ArrowUpRight />
-          </a>
-        ))}
+        ].map(([path, label, summary]) =>
+          walletReadOnly ? (
+            <div className="endpoint" key={path}>
+              <span>GET</span>
+              <code>{label}</code>
+              <span>{summary}</span>
+              <CopyValue label={label} value={path} />
+            </div>
+          ) : (
+            <a key={path} href={s.api + path}>
+              <span>GET</span>
+              <code>{label}</code>
+              <span>{summary}</span>
+              <ArrowUpRight />
+            </a>
+          ),
+        )}
       </section>
     </>
   );

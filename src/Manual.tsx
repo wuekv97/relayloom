@@ -1,7 +1,7 @@
 import { ArrowLeft, ArrowRight } from "lucide-react";
 import { useState } from "react";
 import { ManualDiagram } from "./ManualDiagram";
-import { plannerOnly } from "./routes";
+import { plannerOnly, walletReadOnly } from "./routes";
 import "./manual.css";
 
 const topics = plannerOnly
@@ -27,28 +27,51 @@ const topics = plannerOnly
         "Download a CSV for your spreadsheet or import the .ics file into your calendar for all-day events. The planner keeps no saved copy of your work. Download before leaving the page.",
       ],
     ]
-  : [
-      [
-        "How does a schedule work?",
-        "Pick the recipients, amounts and interval. Sign once in your wallet. When a payment is due, the vault checks the balance and spending cap, then sends the entire batch in one transaction.",
-      ],
-      [
-        "Which wallets can I connect?",
-        "Open the console and choose a wallet detected in your browser. Check the account and network in your wallet before you connect. You’ll use that account to fund your vault and sign payment rules.",
-      ],
-      [
-        "Who controls my vault?",
-        "Only you can withdraw from your vault. A signed rule lets the vault pay the listed recipients within your limits. The funds stay available to withdraw until the payment goes through.",
-      ],
-      [
-        "What if a payment is late?",
-        "A delayed payment can be retried until the rule expires. The next interval starts when the transfer goes through. If a weekly payment runs two days late, the next one is due seven days after it clears.",
-      ],
-      [
-        "Can I change a signed rule?",
-        "Revoke the old rule and sign a new one. Check that the revocation has been confirmed before activating its replacement. Completed payments can’t be reversed.",
-      ],
-    ];
+  : walletReadOnly
+    ? [
+        [
+          "How does a schedule work?",
+          "Open New automation in the console. Choose who to pay, how much and how often. Review the first payment, the last date and the most the rule could spend.",
+        ],
+        [
+          "Which wallets can I connect?",
+          "Choose a wallet detected in your browser. The console reads the selected address, network and native balance. It never asks you to sign, switch networks or send tokens.",
+        ],
+        [
+          "Whose vault am I viewing?",
+          "The console opens a recorded vault so you can inspect its activity. Its dUSD balance and rules belong to the example account. Your own wallet details appear separately.",
+        ],
+        [
+          "What if a payment is late?",
+          "A delayed payment can be retried until the rule expires. The next interval starts when the transfer goes through. A weekly payment that clears on Friday is due again the following Friday.",
+        ],
+        [
+          "Can I change a rule?",
+          "You can draft a replacement and compare the terms. The console stops at review. Activating a rule or revoking an existing one would require a transaction.",
+        ],
+      ]
+    : [
+        [
+          "How does a schedule work?",
+          "Pick the recipients, amounts and interval. Sign once in your wallet. When a payment is due, the vault checks the balance and spending cap, then sends the entire batch in one transaction.",
+        ],
+        [
+          "Which wallets can I connect?",
+          "Open the console and choose a wallet detected in your browser. Check the account and network in your wallet before you connect. You’ll use that account to fund your vault and sign payment rules.",
+        ],
+        [
+          "Who controls my vault?",
+          "Only you can withdraw from your vault. A signed rule lets the vault pay the listed recipients within your limits. The funds stay available to withdraw until the payment goes through.",
+        ],
+        [
+          "What if a payment is late?",
+          "A delayed payment can be retried until the rule expires. The next interval starts when the transfer goes through. If a weekly payment runs two days late, the next one is due seven days after it clears.",
+        ],
+        [
+          "Can I change a signed rule?",
+          "Revoke the old rule and sign a new one. Check that the revocation has been confirmed before activating its replacement. Completed payments can’t be reversed.",
+        ],
+      ];
 
 const number = (n: number) => String(n + 1).padStart(2, "0");
 export function Manual() {

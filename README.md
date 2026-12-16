@@ -1,6 +1,6 @@
 # Relayloom
 
-Plan recurring USDC payments in the browser or test signed payment rules on a disposable chain. The standalone planner exports a spreadsheet and calendar reminders. The separate test console uses a Solidity vault and a PostgreSQL worker to execute and reconcile authorized payments.
+Set up recurring token payments, review spending caps and inspect execution history. The [hosted console](https://relayloom.app/console) opens an example vault and supports read-only browser wallets. The local console uses a Solidity vault and a PostgreSQL worker to execute and reconcile authorized payments.
 
 ![Relayloom console showing real seeded Anvil authorizations, spending limits and scheduled execution slots](portfolio-assets/overview-1440.png)
 
@@ -8,7 +8,18 @@ Plan recurring USDC payments in the browser or test signed payment rules on a di
 
 **Test infrastructure.** dUSD is freely mintable and has no backing. The reference scheduler is centrally operated. A grant with a zero executor lets anyone pay gas to execute the exact authorized operation. No testnet service or external audit is claimed.
 
-## Build the standalone planner
+## Build the hosted console
+
+```bash
+npm ci
+VITE_LANDING_ROOT=true VITE_WALLET_READONLY=true npm run build
+```
+
+Serve `dist/about.html` at `/` and `dist/index.html` at `/console` over HTTPS. **Connect wallet** lets the user choose a browser wallet to view their address, current network and native balance. No private keys, signatures, network switches or transactions are requested. Wallets are optional. All six console pages, deposit and withdrawal previews, and rule review work without a wallet.
+
+The [sample](src/preview-data.ts) was captured on an isolated local chain. Its dUSD, permissions, activity and execution times describe the example vault. Connecting a wallet never attributes them to the visitor. The hosted build requires no local RPC, API server or worker. See [the capture script](tooling/capture-preview.ts) to regenerate the sample.
+
+## Optional standalone planner
 
 The [planner](src/Planner.tsx) needs only static hosting. It calculates projections locally without a wallet, RPC, database or transaction. Add 1–16 recipients, choose up to 52 payment dates and review which batches fit your budget. Download the CSV or import the covered dates into your calendar.
 

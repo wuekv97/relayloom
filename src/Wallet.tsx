@@ -1,14 +1,22 @@
 import { ArrowRight, Cable, ChevronRight, LogOut, RefreshCw, Wallet } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { type Address, formatEther, keccak256 } from "viem";
+import { type Address, formatEther, formatUnits, keccak256 } from "viem";
 import { CopyValue } from "./ConsoleNav";
 import type { Snapshot, Source } from "./console";
 import { DisplayNumber } from "./DisplayNumber";
 import { decimal, short, useData, type useWallet } from "./network";
 import { useWalletOptions, type WalletOption } from "./providers";
+import { walletNetwork } from "./reader";
+import { walletReadOnly } from "./routes";
 
 type Connection = ReturnType<typeof useWallet>;
-type WalletProps = { s: Source; w: Connection; close: () => void; gasInterval: number };
+type WalletProps = {
+  s: Source;
+  w: Connection;
+  close: () => void;
+  explore: () => void;
+  gasInterval: number;
+};
 
 // A compact, mirrored index of the actual address bytes. The full checksummed
 // address stays available beside it for verification and copying.
@@ -29,7 +37,7 @@ export function Fingerprint({ address }: { address: Address }) {
 }
 
 export function SignerLine({ s, w }: { s: Source; w: Connection }) {
-  if (!w.address) return null;
+  if (walletReadOnly || !w.address) return null;
   return (
     <div className="signer-line">
       <Fingerprint address={w.address} />
@@ -41,7 +49,7 @@ export function SignerLine({ s, w }: { s: Source; w: Connection }) {
   );
 }
 
-function Picker({ s, w, close }: WalletProps) {
+function Picker({ s, w, close, explore }: WalletProps) {
   const { options, discover } = useWalletOptions();
   const [waiting, setWaiting] = useState("");
   const controller = useRef<AbortController | null>(null);
@@ -51,27 +59,46 @@ function Picker({ s, w, close }: WalletProps) {
     const request = new AbortController();
     controller.current = request;
     setWaiting(option === "local" ? "local" : option.name);
-    if (await w.connect(option, request.signal, s.d.owner)) close();
+    if ((await w.connect(option, request.signal, s.d.owner)) && !walletReadOnly) close();
     controller.current = null;
     setWaiting("");
   }
   const locked = !!waiting || !!w.pending;
   return (
     <div className="provider-picker">
-      <div className="display wallet-screen">
-        <div>
-          <small>Network</small>
-          <b>{s.net.chain.name}</b>
+      {walletReadOnly ? (
+        <div className="display wallet-screen">
+          <div>
+            <small>Access</small>
+            <b>Read only</b>
+          </div>
+          <div>
+            <small>Network</small>
+            <b>Current chain</b>
+          </div>
         </div>
-        <div>
-          <small>Chain ID</small>
-          <b>{s.d.chainId}</b>
+      ) : (
+        <div className="display wallet-screen">
+          <div>
+            <small>Network</small>
+            <b>{s.net.chain.name}</b>
+          </div>
+          <div>
+            <small>Chain ID</small>
+            <b>{s.d.chainId}</b>
+          </div>
+          <div>
+            <small>Test token</small>
+            <b>dUSD</b>
+          </div>
         </div>
-        <div>
-          <small>Test token</small>
-          <b>dUSD</b>
-        </div>
-      </div>
+      )}
+      {walletReadOnly && (
+        <p>
+          View your address and native balance on the network selected in your wallet. No signatures,
+          transactions or network changes.
+        </p>
+      )}
       <div className="row provider-heading">
         <h3>Browser wallets</h3>
         <button className="text" disabled={locked} onClick={discover}>
@@ -84,7 +111,11 @@ function Picker({ s, w, close }: WalletProps) {
           <Cable />
           <div>
             <b>No browser wallet detected</b>
-            <p>Enable your wallet extension, then scan again.</p>
+            <p>
+              {walletReadOnly
+                ? "Open this site in your wallet’s browser or enable a wallet extension and scan again."
+                : "Enable your wallet extension, then scan again."}
+            </p>
           </div>
         </div>
       ) : (
@@ -106,7 +137,19 @@ function Picker({ s, w, close }: WalletProps) {
           </button>
         ))
       )}
-      {s.net.demo && (
+      {walletReadOnly && (
+        <button className="provider-key local-key" disabled={locked} onClick={explore}>
+          <span className="socket">
+            <Fingerprint address={s.d.owner} />
+          </span>
+          <span>
+            <b>Explore example vault</b>
+            <small>No wallet required</small>
+          </span>
+          <ArrowRight />
+        </button>
+      )}
+      {!walletReadOnly && s.net.demo && (
         <>
           <h3>Local signer</h3>
           <button
@@ -131,8 +174,100 @@ function Picker({ s, w, close }: WalletProps) {
           ? waiting === "local"
             ? "Connecting local wallet…"
             : "Confirm the connection in " + waiting + "…"
-          : "Your wallet may ask to switch networks. No signature is needed."}
+          : walletReadOnly
+            ? "The example vault stays separate from your wallet."
+            : "Your wallet may ask to switch networks. No signature is needed."}
       </p>
+    </div>
+  );
+}
+function NativeBalance({ w, interval }: { w: Connection; interval: number }) {
+  const net = walletNetwork(w.walletChainId!);
+  const gas = useData(w.nativeBalance, w.address + "/" + w.walletChainId, interval);
+  const value = gas.failure ? undefined : gas.data;
+  const exact =
+    value === undefined
+      ? undefined
+      : net
+        ? formatUnits(value, net.decimals) + " " + net.symbol
+        : value.toString() + " base units";
+  const balance =
+    value === undefined
+      ? "—"
+      : !net
+        ? value.toLocaleString("en-US")
+        : value > 0n && value < 10n ** BigInt(net.decimals - 4)
+          ? "<0.0001"
+          : decimal(value, net.decimals, 4);
+  return (
+    <>
+      <div className="display account-screen">
+        <div>
+          <small>Native balance · {net?.symbol ?? "Base units"}</small>
+          {value !== undefined && balance.length <= 15 && !balance.startsWith("<") ? (
+            <strong>
+              <span className="sr">{balance}</span>
+              <DisplayNumber value={balance} />
+            </strong>
+          ) : (
+            <strong className="long-amount">{balance}</strong>
+          )}
+        </div>
+        <Fingerprint address={w.address!} />
+      </div>
+      <div className="row wallet-reading">
+        <small data-native-balance role="status">
+          {exact ?? (gas.failure ? "Balance unavailable" : "Reading balance…")}
+        </small>
+        <button className="text" onClick={gas.refresh}>
+          <RefreshCw />
+          Refresh
+        </button>
+      </div>
+    </>
+  );
+}
+function WalletIdentity({ w, close, gasInterval }: WalletProps) {
+  const net = walletNetwork(w.walletChainId!);
+  return (
+    <div className="account-view">
+      <NativeBalance w={w} interval={gasInterval} />
+      <div className="address-row">
+        <span>{w.address}</span>
+        <CopyValue value={w.address!} label="address" />
+      </div>
+      <dl>
+        <div>
+          <dt>Wallet</dt>
+          <dd>
+            {w.providerName}
+            {w.source !== "local" && w.source?.rdns && <small>{w.source.rdns}</small>}
+          </dd>
+        </div>
+        <div>
+          <dt>Network</dt>
+          <dd>
+            {net?.network ?? "Chain ID"} · {w.walletChainId}
+          </dd>
+        </div>
+        <div>
+          <dt>Access</dt>
+          <dd>Read only</dd>
+        </div>
+      </dl>
+      <p className="connection-note">
+        The example vault and its payment rules stay separate from this wallet.
+      </p>
+      <button
+        className="full"
+        onClick={() => {
+          w.disconnect();
+          close();
+        }}
+      >
+        <LogOut />
+        Disconnect
+      </button>
     </div>
   );
 }
@@ -231,5 +366,6 @@ function Account({
   );
 }
 export function WalletPanel(props: WalletProps & { m?: Snapshot }) {
+  if (walletReadOnly && props.w.address) return <WalletIdentity {...props} />;
   return props.w.address ? <Account {...props} address={props.w.address} /> : <Picker {...props} />;
 }

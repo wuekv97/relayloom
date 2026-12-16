@@ -17,6 +17,11 @@ import {
 } from "viem";
 import { arbitrumSepolia, baseSepolia } from "viem/chains";
 import type { WalletOption } from "./providers";
+import { identity, readAccount, readBalance } from "./reader";
+
+// Keep this guard in the wallet module so the production bundler can drop
+// every viem signing and transaction action from a read-only build.
+const walletReadOnly = import.meta.env.VITE_WALLET_READONLY === "true";
 
 declare global {
   interface Window {
@@ -62,7 +67,8 @@ export const message = (e: unknown) =>
     : e instanceof Error
       ? e.message
       : "Request failed. Check your connection.";
-type Session = { address: Address; source: WalletOption | "local" };
+type Session = { address: Address; source: WalletOption | "local"; chainId: number };
+const readOnlyError = "This console is read-only. Signatures and transactions are unavailable.";
 
 export function useWallet(net: Network, refresh: () => void, onChange: () => void) {
   const { client, chain, demo } = net;
@@ -104,7 +110,7 @@ export function useWallet(net: Network, refresh: () => void, onChange: () => voi
         providerChanged("Wallet account changed.");
     };
     const network = (id: string) => {
-      if (Number(id) !== chain.id) providerChanged("Wallet network changed.");
+      if (Number(id) !== session.chainId) providerChanged("Wallet network changed.");
     };
     const lost = () => providerChanged("Wallet disconnected.");
     provider.on("accountsChanged", accounts);
@@ -115,11 +121,20 @@ export function useWallet(net: Network, refresh: () => void, onChange: () => voi
       provider.removeListener("chainChanged", network);
       provider.removeListener("disconnect", lost);
     };
-  }, [session, chain.id]);
+  }, [session]);
   async function connect(choice: WalletOption | "local", signal: AbortSignal, localOwner: Address) {
     clear();
     setInterruption("");
     try {
+      if (walletReadOnly) {
+        if (choice === "local") throw Error(readOnlyError);
+        const account = await readAccount(choice.provider, signal);
+        if (signal.aborted) return false;
+        const next = { ...account, source: choice };
+        current.current = next;
+        setSession(next);
+        return true;
+      }
       if (choice === "local" && !demo)
         throw Error("Local signing is only available on a loopback chain.");
       const wallet = createWalletClient({
@@ -152,7 +167,7 @@ export function useWallet(net: Network, refresh: () => void, onChange: () => voi
       if (active?.toLowerCase() !== selected.toLowerCase())
         throw Error("Wallet account changed. Connect again.");
       if (signal.aborted) return false;
-      const next = { address: selected, source: choice };
+      const next = { address: selected, source: choice, chainId: chain.id };
       current.current = next;
       setSession(next);
       refresh();
@@ -162,7 +177,25 @@ export function useWallet(net: Network, refresh: () => void, onChange: () => voi
       return false;
     }
   }
+  async function nativeBalance() {
+    if (!walletReadOnly || !session || session.source === "local" || session !== current.current)
+      throw Error("No connected wallet.");
+    const { provider } = session.source;
+    const verify = async () => {
+      const account = await identity(provider);
+      if (session !== current.current) throw Error("Wallet session ended.");
+      if (account.address !== session.address || account.chainId !== session.chainId) {
+        interrupt("Wallet account or network changed.");
+        throw Error("Check your wallet.");
+      }
+    };
+    await verify();
+    const value = await readBalance(provider, session.address);
+    await verify();
+    return value;
+  }
   async function signer() {
+    if (walletReadOnly) throw Error(readOnlyError);
     if (!session || session !== current.current) throw Error("Connect a wallet to continue.");
     const { source, address } = session;
     if (source === "local" && !demo) throw Error("Local signer unavailable.");
@@ -191,6 +224,7 @@ export function useWallet(net: Network, refresh: () => void, onChange: () => voi
     return wallet;
   }
   async function send(to: Address, data: Hex, label: string) {
+    if (walletReadOnly) throw Error(readOnlyError);
     const wallet = await signer();
     const request = { account: wallet.account.address, to, data };
     setHash(undefined);
@@ -217,6 +251,10 @@ export function useWallet(net: Network, refresh: () => void, onChange: () => voi
     return receipt.transactionHash;
   }
   async function run(action: () => Promise<unknown>) {
+    if (walletReadOnly) {
+      setError(readOnlyError);
+      return false;
+    }
     clear();
     setPending("Preparing transaction…");
     try {
@@ -254,6 +292,8 @@ export function useWallet(net: Network, refresh: () => void, onChange: () => voi
     address,
     source,
     providerName,
+    walletChainId: session?.chainId,
+    nativeBalance,
     interruption,
     connect,
     disconnect,
@@ -297,7 +337,12 @@ export function usePolling(local: boolean, connected: boolean) {
     local ? localMs : !connected || mode === "hidden" ? 0 : mode === "idle" ? 90000 : publicMs;
 }
 
-export function useData<T>(read: () => Promise<T>, key: string, interval = 6000, revision = 0) {
+export function useData<T>(
+  read: () => Promise<T>,
+  key: string,
+  interval: number | "once" = 6000,
+  revision = 0,
+) {
   const [data, setData] = useState<{ key: string; value: T }>();
   const [failure, setFailure] = useState("");
   const [version, setVersion] = useState(0);
@@ -318,7 +363,7 @@ export function useData<T>(read: () => Promise<T>, key: string, interval = 6000,
       } catch (e) {
         if (!stopped) setFailure(message(e));
       }
-      if (!stopped) timer = window.setTimeout(load, interval);
+      if (!stopped && interval !== "once") timer = window.setTimeout(load, interval);
     }
     load();
     return () => {

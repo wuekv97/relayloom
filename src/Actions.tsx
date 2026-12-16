@@ -13,12 +13,30 @@ import { cadence, type Snapshot, type Source, timestamp, total } from "./console
 import { decimal, message, units, type useWallet } from "./network";
 import { ExecutionSupport, sponsorship } from "./Pilot";
 import { recovery } from "./recovery";
+import { walletReadOnly } from "./routes";
 import { SignerLine } from "./Wallet";
 
-type Props = { s: Source; m: Snapshot; w: ReturnType<typeof useWallet> };
+type Props = { s: Source; m: Snapshot; w: ReturnType<typeof useWallet>; close: () => void };
 export type Money = "Deposit" | "Withdraw" | "Mint" | "Create vault";
-export function Transfer({ s, m, w, action }: { action: Money } & Props) {
+// The form and review reuse a scrollable native dialog. Start each review
+// at its heading even when the editor was scrolled to its last input.
+function focusPreview(heading: HTMLHeadingElement | null) {
+  if (!heading) return;
+  heading.focus({ preventScroll: true });
+  heading.closest("dialog")?.scrollTo(0, 0);
+}
+
+function PreviewNotice() {
+  return (
+    <p className="preview-notice">
+      <b>Example vault</b> · Preview only. No signatures or transactions.
+    </p>
+  );
+}
+
+export function Transfer({ s, m, w, action, close }: { action: Money } & Props) {
   const [value, setValue] = useState("");
+  const [review, setReview] = useState(false);
   const create = action === "Create vault";
   const max = action === "Withdraw" ? m.balance : action === "Mint" ? 10000_000000n : m.wallet;
   let amount = 0n;
@@ -28,6 +46,10 @@ export function Transfer({ s, m, w, action }: { action: Money } & Props) {
     /* User is typing. */
   }
   async function submit() {
+    if (walletReadOnly) {
+      setReview(true);
+      return;
+    }
     await w.run(async () => {
       if (create)
         return w.send(
@@ -58,8 +80,48 @@ export function Transfer({ s, m, w, action }: { action: Money } & Props) {
       );
     });
   }
+  if (walletReadOnly && review) {
+    const change = action === "Withdraw" ? -amount : action === "Deposit" ? amount : 0n;
+    const after = m.wallet - change + (action === "Mint" ? amount : 0n);
+    return (
+      <>
+        <h3 className="intent" ref={focusPreview} tabIndex={-1}>
+          <ShieldCheck />
+          {action} preview
+        </h3>
+        <dl>
+          <div>
+            <dt>Example owner</dt>
+            <dd className="hash">{m.owner}</dd>
+          </div>
+          {!create && (
+            <div>
+              <dt>Amount</dt>
+              <dd>{formatUnits(amount, 6)} dUSD</dd>
+            </div>
+          )}
+          <div>
+            <dt>Vault after</dt>
+            <dd>{formatUnits(m.balance + change, 6)} dUSD</dd>
+          </div>
+          <div>
+            <dt>Example wallet after</dt>
+            <dd>{formatUnits(after, 6)} dUSD</dd>
+          </div>
+        </dl>
+        <PreviewNotice />
+        <div className="actions">
+          <button onClick={() => setReview(false)}>Edit</button>
+          <button className="cta" onClick={close}>
+            Close preview
+          </button>
+        </div>
+      </>
+    );
+  }
   return (
     <>
+      {walletReadOnly && <PreviewNotice />}
       <SignerLine s={s} w={w} />
       {create ? (
         <p>
@@ -103,7 +165,9 @@ export function Transfer({ s, m, w, action }: { action: Money } & Props) {
           )}
           <p>
             {action === "Deposit"
-              ? "Approve this exact amount, then confirm the deposit."
+              ? walletReadOnly
+                ? "Review how this deposit would change the example balances."
+                : "Approve this exact amount, then confirm the deposit."
               : action === "Withdraw"
                 ? "Unfunded schedules will wait for a top-up."
                 : "Test tokens have no monetary value."}
@@ -115,7 +179,7 @@ export function Transfer({ s, m, w, action }: { action: Money } & Props) {
         disabled={!!w.pending || !!w.notice || (!create && (!amount || amount > max))}
         onClick={submit}
       >
-        Confirm {action.toLowerCase()}
+        {walletReadOnly ? "Preview" : "Confirm"} {action.toLowerCase()}
       </button>
     </>
   );
@@ -162,7 +226,7 @@ export function Scope({ p }: { p: Permission }) {
         <dd className="hash">{p.token}</dd>
       </div>
       <div>
-        <dt>Owner</dt>
+        <dt>{walletReadOnly ? "Example owner" : "Owner"}</dt>
         <dd className="hash">{p.owner}</dd>
       </div>
       <div>
@@ -172,14 +236,14 @@ export function Scope({ p }: { p: Permission }) {
     </dl>
   );
 }
-export function Composer({ s, w, m, eligible }: Props & { eligible?: boolean }) {
-  const designated = s.net.demo || eligible === true;
+export function Composer({ s, w, m, eligible, close }: Props & { eligible?: boolean }) {
+  const designated = walletReadOnly || s.net.demo || eligible === true;
   const [mode, setMode] = useState("Recurring payment");
   const [rows, setRows] = useState([{ id: 1, to: "", amount: "" }]);
-  const journal = recovery(s.d, m.owner);
+  const journal = walletReadOnly ? undefined : recovery(s.d, m.owner);
   const [restored] = useState(() => {
     try {
-      return { grant: journal.read() };
+      return { grant: journal?.read() };
     } catch {
       return { failure: true };
     }
@@ -200,7 +264,7 @@ export function Composer({ s, w, m, eligible }: Props & { eligible?: boolean }) 
     if (!open && !designated) return;
     try {
       const outputs = batch ? rows : rows.slice(0, 1);
-      const start = m.now + BigInt(delay);
+      const start = (walletReadOnly ? BigInt(Math.floor(Date.now() / 1000)) : m.now) + BigInt(delay);
       const amounts = outputs.map((row) => units(row.amount));
       const p = createPermission(s.d, {
         owner: m.owner,
@@ -222,6 +286,7 @@ export function Composer({ s, w, m, eligible }: Props & { eligible?: boolean }) 
     }
   }
   async function resolveGrant(p: Permission, invalidate = false) {
+    if (walletReadOnly || !journal) return;
     await w.run(async () => {
       const contract = { address: s.d.loom, abi: loomAbi } as const;
       const wallet = await w.signer();
@@ -287,7 +352,32 @@ export function Composer({ s, w, m, eligible }: Props & { eligible?: boolean }) 
         on-chain before signing.
       </p>
     );
-  if (grant)
+  if (walletReadOnly && grant) {
+    const batch = total(grant);
+    const window = grant.interval ? (grant.end - grant.start) / grant.interval + 1n : 1n;
+    const runs = grant.limit / batch < window ? grant.limit / batch : window;
+    return (
+      <>
+        <h3 className="intent" ref={focusPreview} tabIndex={-1}>
+          <ShieldCheck />
+          Permission preview
+        </h3>
+        <PreviewNotice />
+        <p>
+          Up to {String(runs)} {runs === 1n ? "run" : "runs"} · {formatUnits(batch * runs, 6)} dUSD in
+          total if the example vault meets every condition.
+        </p>
+        <Scope p={grant} />
+        <div className="actions">
+          <button onClick={() => setGrant(undefined)}>Edit</button>
+          <button className="cta" onClick={close}>
+            Close preview
+          </button>
+        </div>
+      </>
+    );
+  }
+  if (!walletReadOnly && grant)
     return (
       <>
         <h3 className="intent">
@@ -356,8 +446,9 @@ export function Composer({ s, w, m, eligible }: Props & { eligible?: boolean }) 
     >
       <div className="intent">
         <ShieldCheck />
-        Set spending rules <ArrowRight /> Review &amp; sign
+        Set spending rules <ArrowRight /> {walletReadOnly ? "Preview" : "Review & sign"}
       </div>
+      {walletReadOnly && <PreviewNotice />}
       <label>
         Automation type
         <select value={mode} onChange={(e) => setMode(e.target.value)}>
@@ -494,7 +585,7 @@ export function Composer({ s, w, m, eligible }: Props & { eligible?: boolean }) 
           <option value="any">Permissionless</option>
         </select>
       </label>
-      {!s.net.demo && <ExecutionSupport eligible={eligible} open={open} />}
+      {!walletReadOnly && !s.net.demo && <ExecutionSupport eligible={eligible} open={open} />}
       {error && <p role="alert">{error}</p>}
       <button type="submit" disabled={!open && !designated} className="cta full">
         Review permission <ArrowRight />

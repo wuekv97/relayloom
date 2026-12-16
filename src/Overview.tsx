@@ -5,6 +5,7 @@ import type { Money } from "./Actions";
 import { cadence, description, type Rule, type Snapshot, timestamp, total, utcParts } from "./console";
 import { DisplayNumber } from "./DisplayNumber";
 import { decimal, short } from "./network";
+import { walletReadOnly } from "./routes";
 
 const pad = (n: number | bigint) => String(n).padStart(2, "0");
 export function duration(until: bigint) {
@@ -138,7 +139,7 @@ export function Balance({
       <span className="screw" aria-hidden="true" />
       <section className="balance">
         <div className="label">
-          <h2>Vault balance</h2>
+          <h2>{walletReadOnly ? "Example vault" : "Vault balance"}</h2>
           <span className="currency">dUSD</span>
         </div>
         <div className="display amount">
@@ -153,7 +154,7 @@ export function Balance({
             )}
           </strong>
           <span className="owner">
-            <span>{connected ? "Vault owner" : "Read only"}</span>
+            <span>{walletReadOnly ? "Read only" : connected ? "Vault owner" : "Read only"}</span>
             <span>{short(m.owner)}</span>
           </span>
         </div>
@@ -205,18 +206,30 @@ export function Metrics({
         [
           ["Active rules", active.length, automations, "Open active permissions"],
           ["Network queue", health?.queued, infra, "View executor telemetry"],
-          ["Recently finalized", final, execution, "Finalized among the latest 100 indexed jobs"],
           [
-            "Next active slot",
+            walletReadOnly ? "Recorded finalizations" : "Recently finalized",
+            final,
+            execution,
+            "Finalized among the latest 100 indexed jobs",
+          ],
+          [
+            walletReadOnly ? "Next at capture" : "Next active slot",
             next ? duration(next.next - m.now) : undefined,
             () => next && open(next),
             next
-              ? "Due " + timestamp(next.next, true) + " UTC at the latest block"
+              ? "Due " +
+                timestamp(next.next, true) +
+                (walletReadOnly ? " UTC at capture" : " UTC at the latest block")
               : "No active permissions",
           ],
         ] as const
       ).map(([label, value, go, title]) => (
-        <button key={label} onClick={go} title={title} disabled={label === "Next active slot" && !next}>
+        <button
+          key={label}
+          onClick={go}
+          title={title}
+          disabled={label === (walletReadOnly ? "Next at capture" : "Next active slot") && !next}
+        >
           <span>
             {label}
             <ArrowUpRight />

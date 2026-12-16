@@ -1,12 +1,12 @@
 import "@fontsource-variable/geist";
 import "@fontsource/ibm-plex-mono/latin-400.css";
 import "./about.css";
-import { ArrowDown, ArrowUp, ArrowUpRight } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpRight, Wallet } from "lucide-react";
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Manual } from "./Manual";
 import { Mixer } from "./Mixer";
-import { consolePath, plannerOnly } from "./routes";
+import { consolePath, plannerOnly, walletReadOnly } from "./routes";
 import { defaults, simulate, type Transport, weeks } from "./Schedule";
 import { Sequencer } from "./Sequencer";
 
@@ -79,12 +79,23 @@ function About() {
     <>
       <header className="wrap" id="top">
         <Logo />
-        <nav>
+        <nav className={walletReadOnly ? "wallet-nav" : undefined}>
           <a href="#simulator">Mixer</a>
           <a href="#faq">Manual</a>
-          <a href={target} className="launch">
-            {plannerOnly ? "Planner" : "Console"} <ArrowUpRight />
-          </a>
+          {walletReadOnly ? (
+            <>
+              <a href={consolePath} className="console-link">
+                Console
+              </a>
+              <a href={consolePath + "#connect"} className="launch">
+                <Wallet /> Connect wallet
+              </a>
+            </>
+          ) : (
+            <a href={target} className="launch">
+              {plannerOnly ? "Planner" : "Console"} <ArrowUpRight />
+            </a>
+          )}
         </nav>
       </header>
       <main>
@@ -99,7 +110,9 @@ function About() {
             <p>
               {plannerOnly
                 ? "Plan USDC payments for up to 16 recipients. Check your totals and export the dates to your calendar."
-                : "Pay up to 16 wallets on a schedule. Set a spending cap and sign once. You can cancel at any time."}
+                : walletReadOnly
+                  ? "Set a payment schedule for up to 16 wallets. Check each transfer against your balance and spending cap."
+                  : "Pay up to 16 wallets on a schedule. Set a spending cap and sign once. You can cancel at any time."}
             </p>
             <div className="actions">
               <a href={target} className="primary">
