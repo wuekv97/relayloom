@@ -3,6 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 export PATH="$(pg_config --bindir):$PATH"
+export LC_ALL=C
 dir=${RELAYLOOM_DB_DIR:-$PWD/.state}
 case "${1:-}" in
   test|bench) dir=$(mktemp -d /tmp/relayloom.XXXXXXXX);;

@@ -1,0 +1,91 @@
+name: relayloom
+x-engine: &engine
+  build:
+    context: ..
+    dockerfile: infrastructure/Dockerfile
+  init: true
+  restart: unless-stopped
+  read_only: true
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
+  depends_on:
+    postgres: {condition: service_healthy}
+  environment:
+    BIND: 0.0.0.0
+    PORT: "8787"
+    DATABASE_URL: postgresql://relayloom@postgres:5432/relayloom
+    DB_PASSWORD_FILE: /run/secrets/db_password
+    REDIS_URL: redis://cache:6379
+    EXECUTOR_KEY_FILE: /run/secrets/executor
+    RPC_URLS_FILE: /run/secrets/providers
+    MANIFEST: /run/secrets/manifest
+    ENABLE_TESTNET: ${ENABLE_TESTNET:?Expected 84532 or 421614}
+    OWNER_ALLOWLIST: ${OWNER_ALLOWLIST:?Set approved vault owners}
+    MAX_FEE_WEI: ${MAX_FEE_WEI:-20000000000}
+    MAX_GAS: ${MAX_GAS:-2500000}
+    CONFIRMATIONS: ${CONFIRMATIONS:-24}
+  secrets: [executor, providers, manifest, db_password]
+  networks: [private, outbound]
+  healthcheck:
+    test: ["CMD", "node","-e","fetch('http://127.0.0.1:8787/health').then(r=>process.exit(r.ok?0:1))"]
+    interval: 15s
+    timeout: 5s
+    retries: 5
+services:
+  operator:
+    <<: *engine
+    ports: ["127.0.0.1:${API_PORT:-8787}:8787"]
+  worker:
+    <<: *engine
+    profiles: [replicas]
+  postgres:
+    image: postgres:18-alpine@sha256:160c9d77c84f677c94b26bd4756374f9e5a482a2d225b727776e4d8ad864bf58
+    restart: unless-stopped
+    networks: [private]
+    environment:
+      POSTGRES_PASSWORD_FILE: /run/secrets/admin_password
+    secrets: [admin_password, db_password]
+    volumes:
+      - pgdata:/var/lib/postgresql
+      - ./role.sh:/docker-entrypoint-initdb.d/10-role.sh:ro
+    healthcheck:
+      test: ["CMD","pg_isready","-U","relayloom","-d","relayloom","-h","127.0.0.1"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+  cache:
+    image: redis:7.4-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
+    command: ["redis-server","--save","","--maxmemory","64mb","--maxmemory-policy","allkeys-lru"]
+    restart: unless-stopped
+    networks: [private]
+    healthcheck:
+      test: ["CMD","redis-cli","ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+  prometheus:
+    image: prom/prometheus@sha256:a6f2ddb4d32d78318cb4b13444db5bc15121785be19b74599ae1067a9a20761c
+    restart: unless-stopped
+    networks: [private]
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./alerts.yml:/etc/prometheus/alerts.yml:ro
+      - monitoring:/prometheus
+    ports: ["127.0.0.1:${PROM_PORT:-9095}:9090"]
+volumes:
+  pgdata:
+  monitoring:
+networks:
+  private: {internal: true}
+  outbound:
+secrets:
+  executor:
+    file: ${EXECUTOR_KEY_FILE:?Path to testnet signer}
+  providers:
+    file: ${RPC_URLS_FILE:?Path to HTTPS endpoints}
+  admin_password:
+    file: ${ADMIN_PASSWORD_FILE:?Path to PostgreSQL bootstrap secret}
+  db_password:
+    file: ${DB_PASSWORD_FILE:?Path to operator database secret}
+  manifest:
+    file: ${MANIFEST:?Path to deployment manifest}

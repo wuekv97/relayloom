@@ -1,0 +1,38 @@
+# Operator validation
+
+Run on macOS or Linux as an unprivileged user with PostgreSQL server binaries and pg_config installed. The test harness creates a new local cluster with no TCP listener, launches separate Anvil processes on ephemeral ports, and stops its own processes. No shared database or testnet is required.
+
+```bash
+npm ci
+npm run build -w sdk
+(cd contracts && ../node_modules/.bin/forge build)
+npm run typecheck -w engine
+npm run build -w engine
+npm run test -w engine
+npm run benchmark -w engine
+```
+
+## Verified scenarios
+
+The local run passed 13 tests against Node 22.23.2, PostgreSQL 18.3 and Anvil 1.7.1. Tests use actual vault contracts, SDK signatures and RPC broadcasts.
+
+| Suite | Coverage |
+| --- | --- |
+| [Queue](../engine/test/queue.test.ts) | Fee bump and retry math, duplicate insertion, rollback, 30 competing leases for a single job, expired lease fencing, eight concurrent signer reservations and forced PostgreSQL session loss |
+| [Lifecycle](../engine/test/lifecycle.test.ts) | Restart around broadcast, reorganizations both before indexing and after depth threshold, revoked grant and reverted receipt, waiting and expiry, insufficient gas and dead letters, nonce conflict, actual fee replacement with mining paused, provider timeout and read-only API, sponsorship policy change |
+| [Browser](../tests/flows.spec.ts) | Missing wallet, injected Anvil signer, network switching, vault creation if absent, mint, exact approval, deposit, invalid input, four EIP-712 authorizations, live one-time and treasury execution, execution explorer, conditional wait, revocation and withdrawal |
+
+Use the [local launcher](local.md) for the Playwright suite. It signs only with a local unlocked account. A separate native smoke run verified a cache key after a scrape, then stopped the isolated Redis process and confirmed HTTP readiness and metrics continued through PostgreSQL. The production server modules loaded after a clean dependency install and workspace-only production reinstall. Compose configuration validated locally. A Docker daemon timeout prevented an image build and live Compose test. Running Prometheus rules and testnet behavior remain unverified.
+
+## Local measurements
+
+One run of the [benchmark](../engine/test/bench.ts) processed 25 independent one-time rules with immediate Anvil mining. The harness asserts distinct receipt hashes and verifies the aggregate vault debit.
+
+| Measured interval | Median | p95 |
+| --- | ---: | ---: |
+| Activation receipt to lease, including scan | 8.99 ms | 10.76 ms |
+| PostgreSQL lease only | 0.32 ms | 0.69 ms |
+| Eligibility, simulation, fees, signing and persistence | 12.25 ms | 16.12 ms |
+| Activation receipt to indexed confirmation | 42.29 ms | 53.22 ms |
+
+There were 25 unique executions and 22.46 active processing cycles per second. The timer excludes activation, readiness sleeps, receipt housekeeping and the configured polling delay. The live worker serializes one pending transaction per signer, so this is a processing benchmark, not sustained deployment throughput. A timed-out primary with a healthy secondary served a chain ID read in 205.42 ms under a 200 ms test timeout. Reacquisition after forcing lease expiry took 2.28 ms. Under normal operation a crashed worker's lease can persist for 60 seconds. Local observations do not predict testnet inclusion, rollup settlement or fee costs.

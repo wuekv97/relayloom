@@ -1,0 +1,25 @@
+groups:
+  - name: relayloom
+    rules:
+      - alert: OperatorDown
+        expr: up{job="relayloom"} == 0 or relayloom_workers == 0
+        for: 1m
+        labels: {severity: critical}
+        annotations:
+          summary: No healthy operator or recent worker heartbeat
+      - alert: ProviderOutage
+        expr: max(relayloom_provider_up) == 0
+        for: 30s
+        labels: {severity: critical}
+        annotations:
+          summary: No RPC passed network and token probes
+      - alert: TerminalFailure
+        expr: relayloom_dead_jobs > 0
+        labels: {severity: warning}
+        annotations:
+          summary: Inspect execution failures and reconcile before requeue
+      - alert: PendingStall
+        expr: min_over_time(relayloom_pending_jobs[10m]) > 0 and changes(relayloom_pending_jobs[10m]) == 0
+        labels: {severity: warning}
+        annotations:
+          summary: Check pending nonces and executor gas
