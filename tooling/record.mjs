@@ -28,18 +28,28 @@ const type = async (item, value) => {
   await wait(1000);
 };
 const confirmed = async () => {
-  await page.getByText("Transaction confirmed", { exact: true }).waitFor({ timeout: 15000 });
+  const notice = page.getByText("Transaction confirmed", { exact: true });
+  await notice.waitFor({ timeout: 15000 });
+  await notice.scrollIntoViewIfNeeded();
   await wait(2300);
   await click("Close");
 };
 let ready = false;
 try {
-  await page.goto(url);
-  await page.locator("footer").waitFor();
-  const deployment = await page.request.get(url + "/deployment.json");
+  const deployment = await page.request.get(`${url}/deployment.json`);
   if ((await deployment.json()).chainId !== 31338) throw Error("Local demonstration only");
   const start = Date.now();
-  await wait(4000);
+  await page.goto(`${url}/about.html`);
+  const launch = page.getByRole("main").getByRole("link", { name: "Launch console" });
+  await launch.waitFor();
+  await page.evaluate(() => document.fonts.ready);
+  await wait(3300);
+  await launch.hover();
+  await wait(450);
+  await launch.click();
+  await page.waitForURL(`${url}/`);
+  await page.locator("footer").filter({ hasText: "Read only" }).waitFor();
+  await wait(3100);
   await click("Connect wallet");
   await click("Use demo wallet", 2700);
   await click("Vault");
@@ -52,15 +62,16 @@ try {
   await page.getByLabel("Recipient 1").fill("0x0000000000000000000000000000000000001234");
   await wait(1000);
   await type(page.getByLabel("Amount · dUSD"), "125");
-  await type(page.getByLabel("Interval · seconds"), "3600");
+  await click("Hourly", 1100);
   await type(page.getByLabel("Total limit"), "750");
-  await type(page.getByLabel("Start delay"), "12");
+  await type(page.getByLabel("Start delay"), "15");
   await click("Review permission", 4200);
   const id = (await page.getByText(/^ID · 0x/).innerText()).match(/0x[0-9a-f]{64}/)[0];
-  const short = id.slice(0, 6) + "…" + id.slice(-4);
+  const short = `${id.slice(0, 6)}…${id.slice(-4)}`;
   await click("Sign & activate", 250);
   await confirmed();
   await click("Executions", 1700);
+  await type(page.getByRole("searchbox"), id.slice(0, 10));
   const settled = page
     .locator(".job")
     .filter({ hasText: short })
@@ -69,17 +80,18 @@ try {
   await settled.waitFor({ timeout: 25000 });
   await wait(1500);
   await settled.click();
-  await wait(4500);
+  await wait(2350);
+  await page.getByRole("dialog").locator(".step").last().scrollIntoViewIfNeeded();
+  await wait(2500);
   await click("Close", 1100);
   await click("Automations", 1700);
+  await type(page.getByRole("searchbox"), id.slice(0, 10));
   const rule = page.locator(".rule").filter({ hasText: short });
   await rule.click();
   await wait(2700);
   await click("Revoke permanently", 250);
   await confirmed();
   await rule.getByText("Revoked").waitFor();
-  await wait(2800);
-
   await wait(Math.max(3200, 68000 - (Date.now() - start)));
   ready = true;
 } finally {
@@ -94,6 +106,9 @@ try {
       "-y",
       "-i",
       await video.path(),
+      // Start on the rendered launch page after Chromium paints its first frame.
+      "-ss",
+      "0.60",
       "-c:v",
       "libx264",
       "-preset",

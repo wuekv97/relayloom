@@ -6,7 +6,7 @@ import {
   tokenAbi,
   typedPermission,
 } from "@relayloom/sdk";
-import { Plus, Trash2 } from "lucide-react";
+import { ArrowRight, Clock, Plus, ShieldCheck, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { encodeFunctionData, formatUnits, getAddress, zeroAddress } from "viem";
 import { cadence, type Snapshot, type Source, timestamp, total } from "./console";
@@ -65,18 +65,39 @@ export function Transfer({ s, m, w, action }: { action: Money } & Props) {
         </p>
       ) : (
         <>
-          <label>
-            Amount in dUSD
-            <input
-              inputMode="decimal"
-              value={value}
-              onChange={(e) => setValue(e.target.value)}
-              placeholder="0.00"
-            />
-          </label>
-          <button className="text" onClick={() => setValue(formatUnits(max, 6))}>
-            Max · {decimal(max)} dUSD
-          </button>
+          <div className="token-field">
+            <label>
+              Amount in dUSD
+              <input
+                inputMode="decimal"
+                value={value}
+                onChange={(e) => setValue(e.target.value)}
+                placeholder="0.00"
+              />
+            </label>
+            <span className="currency-badge">dUSD</span>
+            <div className="row">
+              <small>
+                {action === "Mint" ? "Limit" : "Available"} · {decimal(max)}
+              </small>
+              <div className="presets">
+                {[25n, 50n, 100n].map((n) => (
+                  <button
+                    key={String(n)}
+                    type="button"
+                    onClick={() => setValue(formatUnits((max * n) / 100n, 6))}
+                  >
+                    {n === 100n ? "Max" : n + "%"}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+          {amount > max && (
+            <p role="alert">
+              {action === "Mint" ? "Amount exceeds the mint limit." : "Insufficient balance."}
+            </p>
+          )}
           <p>
             {action === "Deposit"
               ? "Approve this exact amount, then confirm the deposit."
@@ -255,7 +276,10 @@ export function Composer({ s, w, m }: Props) {
   if (grant)
     return (
       <>
-        <h3>Review permission · EIP-712</h3>
+        <h3 className="intent">
+          <ShieldCheck />
+          Review permission · EIP-712
+        </h3>
         <Scope p={grant} />
         <p className="hash">
           Contract · {s.d.loom} / {s.d.chainId}
@@ -308,6 +332,10 @@ export function Composer({ s, w, m }: Props) {
         review();
       }}
     >
+      <div className="intent">
+        <ShieldCheck />
+        Set spending rules <ArrowRight /> Review &amp; sign
+      </div>
       <label>
         Automation type
         <select value={mode} onChange={(e) => setMode(e.target.value)}>
@@ -389,6 +417,23 @@ export function Composer({ s, w, m }: Props) {
           </label>
         </div>
       )}
+      {!single && (
+        <div className="presets cadence">
+          <Clock />
+          {(
+            [
+              ["3600", "Hourly"],
+              ["86400", "Daily"],
+              ["604800", "Weekly"],
+              ["2592000", "30 days"],
+            ] as const
+          ).map(([v, label]) => (
+            <button key={v} type="button" aria-pressed={interval === v} onClick={() => setInterval(v)}>
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
       {mode === "Conditional payment" && (
         <label>
           Minimum vault balance · dUSD
@@ -427,7 +472,7 @@ export function Composer({ s, w, m }: Props) {
       </label>
       {error && <p role="alert">{error}</p>}
       <button type="submit" className="cta full">
-        Review permission
+        Review permission <ArrowRight />
       </button>
     </form>
   );

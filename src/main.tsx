@@ -1,28 +1,22 @@
-import "@fontsource-variable/ibm-plex-sans";
+import "@fontsource-variable/geist";
 import "@fontsource/ibm-plex-mono/latin-400.css";
 import "./style.css";
 import { loomAbi } from "@relayloom/sdk";
 import {
-  Activity,
-  ArrowDownLeft,
+  ArrowDown,
+  ArrowUp,
   ArrowUpRight,
-  Boxes,
   CalendarClock,
   ChevronRight,
-  CircleCheck,
-  CodeXml,
+  FlaskConical,
   GitFork,
-  Layers,
-  LayoutDashboard,
+  Globe,
   ListFilter,
   Plus,
-  Radio,
-  RefreshCw,
   Repeat2,
-  Server,
+  Search,
   ShieldCheck,
   Wallet,
-  Workflow,
   Zap,
 } from "lucide-react";
 import { useState } from "react";
@@ -30,18 +24,12 @@ import { createRoot } from "react-dom/client";
 import { encodeFunctionData, zeroAddress } from "viem";
 import type { Job } from "../engine/src/types";
 import { Composer, type Money, Scope, Transfer } from "./Actions";
+import { ConsoleNav, CopyValue, type Page } from "./ConsoleNav";
 import { cadence, description, type Rule, type Source, source, timestamp, total } from "./console";
 import { decimal, Modal, message, short, useData, useWallet } from "./network";
+import { Balance, Metrics } from "./Overview";
+import { Developers, Infra, VaultDetails } from "./Tools";
 
-const nav = {
-  Overview: LayoutDashboard,
-  Automations: Workflow,
-  Vault: Wallet,
-  Executions: Activity,
-  Infrastructure: Server,
-  Developers: CodeXml,
-};
-type Page = keyof typeof nav;
 type View = "Wallet" | "New automation" | Money | Rule | Job;
 const badge = (status: string) => (
   <span className={"state " + status.toLowerCase()}>
@@ -54,7 +42,18 @@ function Kind({ rule: r }: { rule: Rule }) {
     r.p.recipients.length > 1 ? GitFork : r.p.minBalance ? Zap : r.p.interval ? Repeat2 : CalendarClock;
   return (
     <span className="kind">
-      <span className="tile">
+      <span
+        className={
+          "tile tile-" +
+          (r.p.recipients.length > 1
+            ? "batch"
+            : r.p.minBalance
+              ? "conditional"
+              : r.p.interval
+                ? "recurring"
+                : "once")
+        }
+      >
         <Icon />
       </span>
       <span>
@@ -69,6 +68,7 @@ function App({ s }: { s: Source }) {
   const [modal, setModal] = useState<View>();
   const [filter, setFilter] = useState("All states");
   const [query, setQuery] = useState("");
+  const [sort, setSort] = useState<"ascending" | "descending">("ascending");
   const [revision, setRevision] = useState(0);
   const w = useWallet(s.net, () => setRevision((x) => x + 1));
   const owner = w.address ?? (s.net.demo ? s.d.owner : zeroAddress);
@@ -76,9 +76,16 @@ function App({ s }: { s: Source }) {
   const telemetry = useData(() => s.observe(owner), owner, 2800);
   const health = telemetry.failure ? undefined : telemetry.data;
   const jobs = health?.jobs ?? [];
-  const final = jobs.filter((j) => j.state === "finalized");
+
   const active = m?.rules.filter((r) => r.status === "Active") ?? [];
   const overview = page === "Overview";
+  const displayJobs = overview
+    ? jobs.filter((j) => j.hash || j.error).slice(0, 4)
+    : jobs.filter(
+        (j) =>
+          (filter === "All states" || filter === j.state) &&
+          [j.hash, j.id, j.state, j.error].join(" ").toLowerCase().includes(query.toLowerCase()),
+      );
   const rules =
     m?.rules.filter((r) =>
       overview
@@ -88,6 +95,10 @@ function App({ s }: { s: Source }) {
             .toLowerCase()
             .includes(query.toLowerCase()),
     ) ?? [];
+  if (overview)
+    rules.sort((a, b) =>
+      a.next === b.next ? 0 : (a.next < b.next ? -1 : 1) * (sort === "ascending" ? 1 : -1),
+    );
   function go(p: Page) {
     setPage(p);
     setFilter("All states");
@@ -124,80 +135,51 @@ function App({ s }: { s: Source }) {
   const connected = !!w.address;
   return (
     <div className="shell">
-      <aside>
-        <button className="brand" onClick={() => go("Overview")}>
-          <img alt="" src="/mark.svg" />
-          Relayloom
-        </button>
-        <nav aria-label="Workspace">
-          {(Object.keys(nav) as Page[]).map((name) => {
-            const Icon = nav[name];
-            return (
-              <button
-                key={name}
-                onClick={() => go(name)}
-                aria-current={page === name ? "page" : undefined}
-              >
-                <Icon />
-                {name}
-              </button>
-            );
-          })}
-        </nav>
-        <div className="railfoot">
-          <button onClick={() => go("Infrastructure")}>
-            <Radio />{" "}
-            {health?.workers
-              ? health.workers + (health.workers === 1 ? " worker online" : " workers online")
-              : "Check workers"}
-          </button>
-          <small>CHAIN ID · {s.d.chainId}</small>
-        </div>
-      </aside>
+      <ConsoleNav page={page} go={go} open={open} m={m} health={health} disabled={!!modal} />
       <div className="body">
         <header className="bar">
-          <span className="crumb">
-            <Boxes />
-            Workspace <ChevronRight />
-            {page}
-          </span>
+          <h1>{page}</h1>
           <div className="actions">
-            <span className="chain">
+            <button
+              className={"chain" + (failure ? " offline" : "")}
+              onClick={() => go("Infrastructure")}
+              title={"Network details · chain " + s.d.chainId}
+            >
               <i />
-              {s.net.demo ? "Anvil · Local demo" : s.net.chain.name}
-            </span>
-            <button onClick={() => open("Wallet")}>
-              <Wallet />
+              {s.net.demo ? "Anvil · Local" : s.net.chain.name}
+            </button>
+            <button className="wallet" onClick={() => open("Wallet")}>
+              {w.address ? <span className="identicon" /> : <Wallet />}
               {w.address ? short(w.address) : "Connect wallet"}
             </button>
           </div>
         </header>
         <main>
-          <div className="row title">
-            <div>
-              <h1>{page}</h1>
-              <p>
-                {overview
-                  ? "Execution activity and permission limits"
-                  : page === "Executions"
-                    ? "Latest 100 indexed jobs · Times in UTC"
+          {!overview && (
+            <div className="row title">
+              <div>
+                <h2>
+                  {page === "Executions"
+                    ? "Execution history"
                     : page === "Automations"
-                      ? "Signed permissions on " + s.net.chain.name
+                      ? "Signed permissions"
                       : page === "Vault"
-                        ? "Owner-managed test token balance"
+                        ? "Token management"
                         : page === "Infrastructure"
-                          ? "Worker and provider telemetry"
-                          : "Contract and API reference"}
-              </p>
+                          ? "Operator telemetry"
+                          : "Developer resources"}
+                </h2>
+                {page === "Executions" && <p>Latest 100 indexed jobs · UTC</p>}
+              </div>
+              <button
+                className="cta"
+                onClick={() => open(m && !m.created ? "Create vault" : "New automation")}
+              >
+                <Plus />
+                {m && !m.created ? "Create vault" : "New automation"}
+              </button>
             </div>
-            <button
-              className="cta"
-              onClick={() => open(m && !m.created ? "Create vault" : "New automation")}
-            >
-              <Plus />
-              {m && !m.created ? "Create vault" : "New automation"}
-            </button>
-          </div>
+          )}
           {failure && (
             <p role="alert">
               Contract read failed. {failure} <button onClick={refresh}>Retry</button>
@@ -209,57 +191,77 @@ function App({ s }: { s: Source }) {
               <button onClick={telemetry.refresh}>Retry</button>
             </p>
           )}
-          {!m && !failure && <p role="status">Reading vault and permissions…</p>}
+          {!m && !failure && (
+            <p role="status" className="loading">
+              Reading vault and permissions…
+            </p>
+          )}
           {m && (
             <>
+              {(overview || page === "Vault") && <Balance m={m} open={open} connected={connected} />}
               {overview && (
                 <>
-                  <section className="summary">
-                    {(
-                      [
-                        [Workflow, "Active rules", active.length],
-                        [Layers, "Network queue", health?.queued],
-                        [CircleCheck, "Recent finalized", health ? final.length : undefined],
-                        [Wallet, "Vault balance", decimal(m.balance)],
-                      ] as const
-                    ).map(([Icon, k, v]) => (
-                      <div key={k}>
-                        <span>
-                          <Icon />
-                          {k}
-                        </span>
-                        <strong>
-                          {v ?? "—"}
-                          {k === "Vault balance" && <small> dUSD</small>}
-                        </strong>
-                      </div>
-                    ))}
-                  </section>
-                  <div className="row section">
-                    <h2>Automation queue</h2>
-                    <button className="text" onClick={() => go("Automations")}>
-                      All automations <ArrowUpRight />
-                    </button>
+                  <Metrics
+                    m={m}
+                    health={health}
+                    open={open}
+                    active={active}
+                    automations={() => {
+                      go("Automations");
+                      setFilter("Active");
+                    }}
+                    execution={() => {
+                      go("Executions");
+                      setFilter("finalized");
+                    }}
+                    infra={() => go("Infrastructure")}
+                  />
+                  <div className="row section queue">
+                    <h2>
+                      Automation queue <span>{rules.length}</span>
+                    </h2>
+                    <div className="actions">
+                      <button className="text" onClick={() => go("Automations")}>
+                        View all <ArrowUpRight />
+                      </button>
+                      <button
+                        className="cta"
+                        onClick={() => open(m.created ? "New automation" : "Create vault")}
+                      >
+                        <Plus />
+                        {m.created ? "New automation" : "Create vault"}
+                      </button>
+                    </div>
                   </div>
                 </>
               )}
-              {page === "Automations" && (
+              {(page === "Automations" || page === "Executions") && (
                 <div className="row filter">
-                  <input
-                    type="search"
-                    aria-label="Search permissions"
-                    placeholder="Find by type, recipient or ID"
-                    value={query}
-                    onChange={(e) => setQuery(e.target.value)}
-                  />
+                  <div className="command">
+                    <Search />
+                    <input
+                      type="search"
+                      aria-label={page === "Automations" ? "Search permissions" : "Search executions"}
+                      placeholder={
+                        page === "Automations"
+                          ? "Type, recipient or rule ID"
+                          : "Transaction, rule ID or error"
+                      }
+                      value={query}
+                      onChange={(e) => setQuery(e.currentTarget.value)}
+                    />
+                  </div>
                   <label>
                     <ListFilter />
                     <select
                       aria-label="Filter states"
                       value={filter}
-                      onChange={(e) => setFilter(e.target.value)}
+                      onChange={(e) => setFilter(e.currentTarget.value)}
                     >
-                      {["All states", "Active", "Waiting", "Complete", "Revoked", "Expired"].map((v) => (
+                      {(page === "Automations"
+                        ? ["All states", "Active", "Waiting", "Complete", "Revoked", "Expired"]
+                        : Array.from(new Set(["All states", "finalized", ...jobs.map((j) => j.state)]))
+                      ).map((v) => (
                         <option key={v}>{v}</option>
                       ))}
                     </select>
@@ -272,7 +274,17 @@ function App({ s }: { s: Source }) {
                     <span>Automation</span>
                     <span>Schedule</span>
                     <span>Spent / limit · dUSD</span>
-                    <span>Next slot · UTC</span>
+                    {overview ? (
+                      <button
+                        className="sort"
+                        aria-label={"Next slot · UTC sorted " + sort}
+                        onClick={() => setSort(sort === "ascending" ? "descending" : "ascending")}
+                      >
+                        Next slot · UTC {sort === "ascending" ? <ArrowDown /> : <ArrowUp />}
+                      </button>
+                    ) : (
+                      <span>Next slot · UTC</span>
+                    )}
                     <span>Status</span>
                   </div>
                   {rules.map((r) => (
@@ -307,14 +319,14 @@ function App({ s }: { s: Source }) {
               )}
               {(overview || page === "Executions") && (
                 <>
-                  <div className="row section">
-                    <h2>{overview ? "Recent executions" : "Job history"}</h2>
-                    {overview && (
+                  {overview && (
+                    <div className="row section">
+                      <h2>Recent executions</h2>
                       <button className="text" onClick={() => go("Executions")}>
                         Execution explorer <ArrowUpRight />
                       </button>
-                    )}
-                  </div>
+                    </div>
+                  )}
                   <section className="table">
                     <div className="job head">
                       <span>Rule · slot</span>
@@ -322,10 +334,8 @@ function App({ s }: { s: Source }) {
                       <span>Worker attempts</span>
                       <span>State</span>
                     </div>
-                    {(overview ? jobs.filter((j) => j.hash || j.error).slice(0, 4) : jobs).map(
-                      transaction,
-                    )}
-                    {(!jobs.length || (overview && !jobs.some((j) => j.hash || j.error))) && (
+                    {displayJobs.map(transaction)}
+                    {!displayJobs.length && (
                       <p className="empty">
                         {health ? "No matching jobs." : "Waiting for the indexer."}
                       </p>
@@ -334,121 +344,20 @@ function App({ s }: { s: Source }) {
                 </>
               )}
               {page === "Vault" && (
-                <section className="box">
-                  <h2>Available balance</h2>
-                  <strong>
-                    {decimal(m.balance)} <small>dUSD</small>
-                  </strong>
-                  <p>
-                    These are test tokens. Funds are shared across your permissions and are never
-                    reserved for future transfers.
-                  </p>
-                  <dl>
-                    <div>
-                      <dt>Vault owner</dt>
-                      <dd className="hash">{owner}</dd>
-                    </div>
-                    <div>
-                      <dt>Wallet balance</dt>
-                      <dd>{decimal(m.wallet)} dUSD</dd>
-                    </div>
-                    <div>
-                      <dt>Active permissions</dt>
-                      <dd>{active.length}</dd>
-                    </div>
-                  </dl>
-                  <div className="actions">
-                    {m.created ? (
-                      <>
-                        <button className="cta" onClick={() => open("Deposit")}>
-                          <ArrowDownLeft />
-                          Deposit
-                        </button>
-                        <button onClick={() => open("Withdraw")}>
-                          <ArrowUpRight />
-                          Withdraw
-                        </button>
-                      </>
-                    ) : (
-                      <button onClick={() => open("Create vault")}>Create vault</button>
-                    )}
-                    <button onClick={() => open("Mint")}>Mint test tokens</button>
-                  </div>
-                </section>
+                <VaultDetails m={m} mint={() => open("Mint")} inspect={() => go("Automations")} />
               )}
               {page === "Infrastructure" && (
-                <section className="box">
-                  <h2>Execution service</h2>
-                  <p>
-                    Scheduling is operator-run. Only permissionless grants are open to other executors.
-                  </p>
-                  <dl>
-                    {[
-                      ["Worker instances", health?.workers],
-                      ["Executor", s.d.executor],
-                      ["Chain head", String(m.blockNumber)],
-                      ["Indexed head", health?.head],
-                      ["Queued", health?.queued],
-                      ["Submitted", health?.pending],
-                      ["Dead letters", health?.dead],
-                      ["Retries", health?.retries],
-                      ["Mean preparation · ms", health?.latencyMs],
-                      ...(health?.providers.map((p) => [
-                        p.name,
-                        p.ok ? p.latencyMs + " ms" : "Offline",
-                      ]) ?? []),
-                    ].map(([k, v]) => (
-                      <div key={k}>
-                        <dt>{k}</dt>
-                        <dd className="hash">{v ?? "Unknown"}</dd>
-                      </div>
-                    ))}
-                  </dl>
-                  <button onClick={telemetry.refresh}>
-                    <RefreshCw />
-                    Refresh
-                  </button>
-                </section>
+                <Infra
+                  m={m}
+                  s={s}
+                  health={health}
+                  refresh={() => {
+                    refresh();
+                    telemetry.refresh();
+                  }}
+                />
               )}
-              {page === "Developers" && (
-                <section className="box">
-                  <h2>Deployment</h2>
-                  <dl>
-                    {Object.entries({
-                      Network: s.net.chain.name,
-                      Chain: s.d.chainId,
-                      Loom: s.d.loom,
-                      Token: s.d.token,
-                      Executor: s.d.executor,
-                      "First block": s.d.fromBlock,
-                    }).map(([k, v]) => (
-                      <div key={k}>
-                        <dt>{k}</dt>
-                        <dd className="hash">{v}</dd>
-                      </div>
-                    ))}
-                  </dl>
-                  <h2>SDK · read a vault</h2>
-                  <pre>
-                    {'import { loomAbi } from "@relayloom/sdk"\n\nawait client.readContract({\n  address: "' +
-                      s.d.loom +
-                      '",\n  abi: loomAbi,\n  functionName: "vaults",\n  args: ["' +
-                      owner +
-                      '"]\n})'}
-                  </pre>
-                  <h2>Read-only HTTP API</h2>
-                  <p>
-                    <a href={s.api + "/v1/status?owner=" + owner}>GET /v1/status?owner=address</a> · Job
-                    history and service health
-                  </p>
-                  <p>
-                    <a href={s.api + "/health"}>GET /health</a> · Worker readiness
-                  </p>
-                  <p>
-                    <a href={s.api + "/metrics"}>GET /metrics</a> · Prometheus metrics
-                  </p>
-                </section>
-              )}
+              {page === "Developers" && <Developers m={m} s={s} />}
               <footer>
                 Block {String(m.blockNumber)} · {connected ? "Connected" : "Read only"} · {short(owner)}{" "}
                 · Test tokens
@@ -459,14 +368,31 @@ function App({ s }: { s: Source }) {
       </div>
       {modal && (
         <Modal
-          title={typeof modal === "string" ? modal : detail ? "Permission details" : "Execution details"}
+          title={
+            modal === "Wallet"
+              ? connected
+                ? "Connected wallet"
+                : "Connect wallet"
+              : typeof modal === "string"
+                ? modal
+                : detail
+                  ? "Permission details"
+                  : "Execution details"
+          }
           close={() => setModal(undefined)}
           busy={!!w.pending}
         >
           {modal === "Wallet" ? (
             connected ? (
               <>
-                <p className="hash">{owner}</p>
+                <div className="wallet-banner">
+                  <img src="/mark.svg" alt="" />
+                  {s.net.chain.name}
+                </div>
+                <p className="hash copyline">
+                  {owner}
+                  <CopyValue value={owner} label="address" />
+                </p>
                 <button
                   className="full"
                   onClick={() => {
@@ -479,9 +405,14 @@ function App({ s }: { s: Source }) {
               </>
             ) : (
               <>
+                <div className="wallet-banner">
+                  <img src="/mark.svg" alt="" />
+                  {s.net.chain.name}
+                  {s.net.demo && " · Local"}
+                </div>
                 <p>
                   {s.net.demo
-                    ? "Use the seeded Anvil account to sign local transactions with test tokens."
+                    ? "Choose an account for this local network. Transactions use test tokens only."
                     : "Connect a browser wallet on " + s.net.chain.name + "."}
                 </p>
                 {s.net.demo && (
@@ -491,6 +422,7 @@ function App({ s }: { s: Source }) {
                       if (await w.connect(false)) setModal(undefined);
                     }}
                   >
+                    <FlaskConical />
                     Use demo wallet
                   </button>
                 )}
@@ -500,6 +432,7 @@ function App({ s }: { s: Source }) {
                     if (await w.connect(true)) setModal(undefined);
                   }}
                 >
+                  <Globe />
                   Browser wallet
                 </button>
               </>
@@ -551,6 +484,9 @@ function App({ s }: { s: Source }) {
                 </button>
               )}
               <h3>Execution history</h3>
+              {!jobs.some((j) => j.id === detail.id) && (
+                <p>{health ? "No recent indexed executions." : "Execution data unavailable."}</p>
+              )}
               {jobs.filter((j) => j.id === detail.id).map(transaction)}
             </>
           ) : (
@@ -581,7 +517,8 @@ function App({ s }: { s: Source }) {
                 <h3>State transitions</h3>
                 {job.history.map((h) => (
                   <div key={h.at + h.state} className="step">
-                    <b>{h.state}</b> · {new Date(h.at).toISOString()}
+                    <b>{h.state}</b>{" "}
+                    <time>{new Date(h.at).toISOString().replace("T", " ").replace("Z", " UTC")}</time>
                     <p>{h.detail}</p>
                   </div>
                 ))}

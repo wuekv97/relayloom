@@ -4,7 +4,7 @@ Schedule token payments with a signed spending limit. Owners authorize a recipie
 
 ![Relayloom console showing real seeded Anvil authorizations, spending limits and scheduled execution slots](portfolio-assets/overview-1440.png)
 
-[Watch the local demo](portfolio-assets/demo.mp4) · [SDK reference](sdk/README.md) · [Authorization schema](docs/authorization.md) · [Execution state machine](docs/engine.md) · [Threat model](docs/threat-model.md)
+[Product page](portfolio-assets/about-1440.png) · [Mobile console](portfolio-assets/overview-390.png) · [Watch the local demo](portfolio-assets/demo.mp4) · [SDK reference](sdk/README.md) · [Authorization schema](docs/authorization.md) · [Execution state machine](docs/engine.md) · [Threat model](docs/threat-model.md)
 
 **Test infrastructure.** dUSD is freely mintable and has no backing. The reference scheduler is centrally operated. A grant with a zero executor lets anyone pay gas to execute the exact authorized operation. No testnet service or external audit is claimed.
 
@@ -17,12 +17,16 @@ npm ci
 npm run local
 ```
 
-Visit [the console](http://127.0.0.1:5174). The launcher creates an isolated socket-only database and a disposable Anvil chain, deploys and seeds the vault, runs the operator and starts Vite. Choose **Connect wallet** and **Use demo wallet**. The account already has a funded vault. Ctrl+C stops the stack and removes the temporary database. [Local setup](docs/local.md) covers alternate ports and recovery.
+Open [the product page](http://127.0.0.1:5174/about.html) to try an eight-week payment schedule. Move the sliders to see which limit stops a transfer. This calculator runs without a wallet. Choose **Launch console** to work with the local vault or [open the console directly](http://127.0.0.1:5174).
+
+The launcher creates an isolated socket-only database and a disposable Anvil chain, deploys and seeds the vault, runs the operator and starts Vite. Choose **Connect wallet** and **Use demo wallet**. The account already has a funded vault. Ctrl+C stops the stack and removes the temporary database. [Local setup](docs/local.md) covers alternate ports and recovery.
 
 1. Open Vault and deposit 500 dUSD. The wallet approves the amount and sends the deposit.
-2. Choose New automation. For a local-only example, enter recipient `0x0000000000000000000000000000000000001234`, amount 125, interval 3,600 seconds, total limit 750 and delay 15 seconds. Review the EIP-712 scope and sign.
-3. Inspect the receipt and state transitions under Executions. Revoke the grant from Automations. Executions ordered before revocation remain effective.
+2. Choose New automation. For a local-only example, enter recipient `0x0000000000000000000000000000000000001234`, amount 125, **Hourly** cadence, total limit 750 and delay 15 seconds. Review the EIP-712 scope and sign.
+3. Search Executions by rule ID to inspect the receipt, confirmations and state transitions. Revoke the grant from Automations. Executions ordered before revocation remain effective.
 4. To try other strategies, configure a batch of up to 16 recipients, one scheduled transfer or a payment conditional on the vault's pre-transfer balance. Deposits are shared and never reserved per rule.
+
+Use **Command–K** or **Control–K** to find a page, recipient or rule. The overview links each metric to the corresponding permissions, operator telemetry or indexed executions. On phones, use the bottom bar to switch views.
 
 ## System design
 
@@ -67,7 +71,7 @@ npx playwright install chromium
 npm run local -- --test
 ```
 
-The local campaign passed 16 Forge tests, three SDK unit tests, a separate SDK integration, 15 backend tests and nine browser tests. Forge measured 24/24 Loom branches. Both historical testnet forks passed the contract suite. A local benchmark of 25 distinct payments measured median preparation at 12.25 ms with immediate mining. Polling, transaction inclusion and remote finality are separate costs. [Contract test methodology](docs/contracts-tests.md) and [worker evidence](docs/engine-tests.md) describe scope.
+The local campaign passed 16 Forge tests, three SDK unit tests, a separate SDK integration, 15 backend tests and 13 browser tests. Forge measured 24/24 Loom branches. Both historical testnet forks passed the contract suite. A local benchmark of 25 distinct payments measured median preparation at 12.25 ms with immediate mining. Polling, transaction inclusion and remote finality are separate costs. [Contract test methodology](docs/contracts-tests.md) and [worker evidence](docs/engine-tests.md) describe scope.
 
 ## Deployment and recovery
 

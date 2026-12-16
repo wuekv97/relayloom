@@ -71,3 +71,27 @@ test("RPC failure is visible and retry restores the application", async ({ page 
   await page.getByRole("button", { name: "Retry" }).first().click();
   await expect(page.locator("footer")).toBeVisible();
 });
+
+test("Workspace commands inspect rules, navigate and filter indexed attempts", async ({ page }) => {
+  await page.goto("/");
+  await page.locator("footer").waitFor();
+  const next = page.getByRole("button", { name: /Next slot · UTC sorted/ });
+  await next.click();
+  await expect(next).toHaveAccessibleName(/descending/);
+  await page.keyboard.press("Control+k");
+  const search = page.getByRole("dialog").getByRole("searchbox");
+  await expect(search).toBeFocused();
+  await search.fill("Recurring payment");
+  await search.press("Enter");
+  await expect(page.getByRole("dialog")).toContainText("Permission details");
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Search workspace" }).click();
+  await search.fill("Executions");
+  await search.press("Enter");
+  await expect(page.getByRole("heading", { name: "Executions", exact: true })).toBeVisible();
+  await page.getByRole("searchbox").fill("no matching hash");
+  await expect(page.getByText("No matching jobs.")).toBeVisible();
+  await page.getByRole("searchbox").clear();
+  await page.getByLabel("Filter states").selectOption("finalized");
+  await expect(page.locator("button.job").first()).toContainText("finalized");
+});
