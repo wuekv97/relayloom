@@ -66,11 +66,13 @@ cleanup() {
   else
     echo "Temporary data retained at $root. Check PostgreSQL shutdown." >&2
   fi
+  rm -f .local/demo.lock/state
   rmdir .local/demo.lock
 }
 trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
+printf '%s\n' "$root" > .local/demo.lock/state
 ready() {
   local pid=$1 url=$2
   for ((i=0;i<120;i++)); do
@@ -86,7 +88,7 @@ npm run build -w sdk
 npm run build -w engine
 (cd contracts && forge build --quiet)
 bash engine/db.sh start
-anvil --silent --chain-id 31338 --host "$BIND" --allow-origin "$ui" --port "$RELAYLOOM_RPC_PORT" --block-time 1 --mixed-mining &
+anvil --silent --chain-id 31338 --host "$BIND" --allow-origin "$ui" --port "$RELAYLOOM_RPC_PORT" --block-time 1 --mixed-mining >/dev/null 2>&1 &
 anvil_pid=$!
 # Anvil accepts JSON-RPC via POST. Require this invocation's listener and expected chain.
 for ((i=0;i<60;i++)); do
