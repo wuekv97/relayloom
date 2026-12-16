@@ -1,0 +1,353 @@
+import {
+  createPermission,
+  loomAbi,
+  type Permission,
+  permissionId,
+  tokenAbi,
+  typedPermission,
+} from "@relayloom/sdk";
+import { Plus, Trash2 } from "lucide-react";
+import { useState } from "react";
+import { encodeFunctionData, formatUnits, getAddress, zeroAddress } from "viem";
+import { cadence, type Snapshot, type Source, timestamp, total } from "./console";
+import { decimal, message, units, type useWallet } from "./network";
+
+type Props = { s: Source; m: Snapshot; w: ReturnType<typeof useWallet> };
+export type Money = "Deposit" | "Withdraw" | "Mint" | "Create vault";
+export function Transfer({ s, m, w, action }: { action: Money } & Props) {
+  const [value, setValue] = useState("");
+  const create = action === "Create vault";
+  const max = action === "Withdraw" ? m.balance : action === "Mint" ? 10000_000000n : m.wallet;
+  let amount = 0n;
+  try {
+    amount = units(value);
+  } catch {
+    /* User is typing. */
+  }
+  async function submit() {
+    await w.run(async () => {
+      if (create)
+        return w.send(
+          s.d.loom,
+          encodeFunctionData({ abi: loomAbi, functionName: "createVault" }),
+          "vault creation",
+        );
+      if (action === "Mint")
+        return w.send(
+          s.d.token,
+          encodeFunctionData({ abi: tokenAbi, functionName: "faucet", args: [amount] }),
+          "test token mint",
+        );
+      if (action === "Deposit")
+        await w.send(
+          s.d.token,
+          encodeFunctionData({ abi: tokenAbi, functionName: "approve", args: [s.d.loom, amount] }),
+          "approval",
+        );
+      await w.send(
+        s.d.loom,
+        encodeFunctionData({
+          abi: loomAbi,
+          functionName: action === "Deposit" ? "deposit" : "withdraw",
+          args: [amount],
+        }),
+        action.toLowerCase(),
+      );
+    });
+  }
+  return (
+    <>
+      {create ? (
+        <p>
+          Register a dUSD vault for your wallet on {s.net.chain.name}. Only your account can withdraw
+          funds.
+        </p>
+      ) : (
+        <>
+          <label>
+            Amount in dUSD
+            <input
+              inputMode="decimal"
+              value={value}
+              onChange={(e) => setValue(e.target.value)}
+              placeholder="0.00"
+            />
+          </label>
+          <button className="text" onClick={() => setValue(formatUnits(max, 6))}>
+            Max · {decimal(max)} dUSD
+          </button>
+          <p>
+            {action === "Deposit"
+              ? "Approve this exact amount, then confirm the deposit."
+              : action === "Withdraw"
+                ? "Unfunded schedules will wait for a top-up."
+                : "Demo tokens have no monetary value."}
+          </p>
+        </>
+      )}
+      <button
+        className="cta full"
+        disabled={!!w.pending || !!w.notice || (!create && (!amount || amount > max))}
+        onClick={submit}
+      >
+        Confirm {action.toLowerCase()}
+      </button>
+    </>
+  );
+}
+export function Scope({ p }: { p: Permission }) {
+  return (
+    <dl>
+      <div>
+        <dt>Per execution</dt>
+        <dd>{formatUnits(total(p), 6)} dUSD</dd>
+      </div>
+      {p.recipients.map((to, i) => (
+        <div key={to + String(i + 1)}>
+          <dt>{formatUnits(p.amounts[i], 6)} to</dt>
+          <dd className="hash">{to}</dd>
+        </div>
+      ))}
+      <div>
+        <dt>Spending limit</dt>
+        <dd>{formatUnits(p.limit, 6)} dUSD</dd>
+      </div>
+      <div>
+        <dt>Minimum balance</dt>
+        <dd>{formatUnits(p.minBalance, 6)} dUSD</dd>
+      </div>
+      <div>
+        <dt>Schedule</dt>
+        <dd>{cadence(p.interval)}</dd>
+      </div>
+      <div>
+        <dt>Starts · UTC</dt>
+        <dd>{timestamp(p.start)}</dd>
+      </div>
+      <div>
+        <dt>Expires · UTC</dt>
+        <dd>{timestamp(p.end)}</dd>
+      </div>
+      <div>
+        <dt>Executor</dt>
+        <dd className="hash">{p.executor === zeroAddress ? "Permissionless" : p.executor}</dd>
+      </div>
+      <div>
+        <dt>Token</dt>
+        <dd className="hash">{p.token}</dd>
+      </div>
+    </dl>
+  );
+}
+export function Composer({ s, w, m }: Props) {
+  const [mode, setMode] = useState("Recurring payment");
+  const [rows, setRows] = useState([{ id: 1, to: "", amount: "" }]);
+  const [grant, setGrant] = useState<Permission>();
+  const [error, setError] = useState("");
+  const [delay, setDelay] = useState("30");
+  const [interval, setInterval] = useState("86400");
+  const [lifetime, setLifetime] = useState("30");
+  const [limit, setLimit] = useState("");
+  const [minimum, setMinimum] = useState("");
+  const [open, setOpen] = useState(false);
+  const single = mode === "One-time transfer";
+  const batch = mode === "Treasury distribution";
+  function review() {
+    try {
+      const outputs = batch ? rows : rows.slice(0, 1);
+      const start = m.now + BigInt(delay);
+      const amounts = outputs.map((row) => units(row.amount));
+      const p = createPermission(s.d, {
+        owner: m.owner,
+        amounts,
+        recipients: outputs.map((row) => getAddress(row.to)),
+        executor: open ? zeroAddress : s.d.executor,
+        limit: single ? amounts[0] : units(limit),
+        minBalance: mode === "Conditional payment" ? units(minimum) : 0n,
+        start,
+        end: start + BigInt(lifetime) * 86400n,
+        interval: single ? 0n : BigInt(interval),
+      });
+      if (mode === "Conditional payment" && !p.minBalance)
+        throw Error("Minimum balance must be positive.");
+      setGrant(p);
+      setError("");
+    } catch (e) {
+      setError(message(e));
+    }
+  }
+  async function sign(p: Permission) {
+    await w.run(async () => {
+      w.setPending("Sign the EIP-712 permission…");
+      const wallet = w.signer();
+      if ((await wallet.getChainId()) !== s.d.chainId) throw Error("Check wallet network.");
+      const signature = await wallet.signTypedData(typedPermission(s.d.chainId, s.d.loom, p));
+      return w.send(
+        s.d.loom,
+        encodeFunctionData({ abi: loomAbi, functionName: "activate", args: [p, signature] }),
+        "activation",
+      );
+    });
+  }
+  if (grant)
+    return (
+      <>
+        <h3>Review permission · EIP-712</h3>
+        <Scope p={grant} />
+        <p className="hash">
+          Contract · {s.d.loom} / {s.d.chainId}
+        </p>
+        <p className="hash">ID · {permissionId(s.d.chainId, s.d.loom, grant)}</p>
+        <p>
+          Signing authorizes these transfers without further prompts. Anyone with the signature can
+          activate it. Revoke on-chain to stop future runs.
+        </p>
+        {!w.notice && (
+          <div className="actions">
+            <button
+              disabled={!!w.pending}
+              onClick={() => {
+                w.clear();
+                setGrant(undefined);
+              }}
+            >
+              Edit
+            </button>
+            <button className="cta" disabled={!!w.pending} onClick={() => sign(grant)}>
+              Sign & activate
+            </button>
+          </div>
+        )}
+      </>
+    );
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        review();
+      }}
+    >
+      <label>
+        Automation type
+        <select value={mode} onChange={(e) => setMode(e.target.value)}>
+          {[
+            "Recurring payment",
+            "Treasury distribution",
+            "Conditional payment",
+            "One-time transfer",
+          ].map((v) => (
+            <option key={v}>{v}</option>
+          ))}
+        </select>
+      </label>
+      {(batch ? rows : rows.slice(0, 1)).map((r, i) => (
+        <div className="targets" key={r.id}>
+          <label>
+            Recipient {i + 1}
+            <input
+              required
+              placeholder="0x…"
+              value={r.to}
+              onChange={(e) =>
+                setRows(rows.map((row) => (row === r ? { ...row, to: e.target.value } : row)))
+              }
+            />
+          </label>
+          <label>
+            Amount · dUSD
+            <input
+              required
+              placeholder="0.00"
+              inputMode="decimal"
+              value={r.amount}
+              onChange={(e) =>
+                setRows(rows.map((row) => (row === r ? { ...row, amount: e.target.value } : row)))
+              }
+            />
+          </label>
+          {i > 0 && (
+            <button
+              type="button"
+              aria-label="Remove recipient"
+              onClick={() => setRows(rows.filter((row) => row !== r))}
+            >
+              <Trash2 />
+            </button>
+          )}
+        </div>
+      ))}
+      {batch && rows.length < 16 && (
+        <button
+          type="button"
+          onClick={() => setRows([...rows, { id: rows.at(-1)!.id + 1, to: "", amount: "" }])}
+        >
+          <Plus />
+          Add recipient
+        </button>
+      )}
+      {!single && (
+        <div className="fields">
+          <label>
+            Interval · seconds
+            <input
+              type="number"
+              min="1"
+              required
+              value={interval}
+              onChange={(e) => setInterval(e.target.value)}
+            />
+          </label>
+          <label>
+            Total limit · dUSD
+            <input
+              required
+              value={limit}
+              placeholder="0.00"
+              onChange={(e) => setLimit(e.target.value)}
+            />
+          </label>
+        </div>
+      )}
+      {mode === "Conditional payment" && (
+        <label>
+          Minimum vault balance · dUSD
+          <input required value={minimum} onChange={(e) => setMinimum(e.target.value)} />
+        </label>
+      )}
+      <div className="fields">
+        <label>
+          Start delay · seconds
+          <input
+            type="number"
+            min="0"
+            required
+            value={delay}
+            onChange={(e) => setDelay(e.target.value)}
+          />
+        </label>
+        <label>
+          Valid for · days
+          <input
+            type="number"
+            min="1"
+            max="3650"
+            required
+            value={lifetime}
+            onChange={(e) => setLifetime(e.target.value)}
+          />
+        </label>
+      </div>
+      <label>
+        Execution access
+        <select value={open ? "any" : "worker"} onChange={(e) => setOpen(e.target.value === "any")}>
+          <option value="worker">Designated executor</option>
+          <option value="any">Permissionless</option>
+        </select>
+      </label>
+      {error && <p role="alert">{error}</p>}
+      <button type="submit" className="cta full">
+        Review permission
+      </button>
+    </form>
+  );
+}
