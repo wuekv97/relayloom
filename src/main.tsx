@@ -146,7 +146,7 @@ function App({ s }: { s: Source }) {
               title={"Network details · chain " + s.d.chainId}
             >
               <i />
-              {s.net.demo ? "Anvil · Local" : s.net.chain.name}
+              {s.net.chain.name}
             </button>
             <button className="wallet" onClick={() => open("Wallet")}>
               {w.address ? <span className="identicon" /> : <Wallet />}
@@ -359,8 +359,7 @@ function App({ s }: { s: Source }) {
               )}
               {page === "Developers" && <Developers m={m} s={s} />}
               <footer>
-                Block {String(m.blockNumber)} · {connected ? "Connected" : "Read only"} · {short(owner)}{" "}
-                · Test tokens
+                Block {String(m.blockNumber)} · {connected ? "Connected" : "Read only"} · {short(owner)}
               </footer>
             </>
           )}
@@ -408,12 +407,13 @@ function App({ s }: { s: Source }) {
                 <div className="wallet-banner">
                   <img src="/mark.svg" alt="" />
                   {s.net.chain.name}
-                  {s.net.demo && " · Local"}
                 </div>
                 <p>
                   {s.net.demo
-                    ? "Choose an account for this local network. Transactions use test tokens only."
-                    : "Connect a browser wallet on " + s.net.chain.name + "."}
+                    ? "Use the built-in wallet or connect your own. The local network uses test tokens only."
+                    : "Connect your browser wallet to " +
+                      s.net.chain.name +
+                      ". This network uses test tokens only."}
                 </p>
                 {s.net.demo && (
                   <button

@@ -83,10 +83,10 @@ const cover = `
 <main class="cover">
   <img class="weave" src="${weave}" alt="">
   ${brand}
-  <h1>Signed payment automation</h1>
+  <h1>Recurring token payments</h1>
   <div class="field"></div>
   <img class="screen" src="${screen}" alt="Relayloom console">
-  <div class="rail mono left">Halcyon Labs</div><div class="rail mono right">Anvil &nbsp;/&nbsp; Test dUSD</div>
+  <div class="rail mono left">Halcyon Labs</div><div class="rail mono right">ERC-20 &nbsp;/&nbsp; EIP-712</div>
 </main>`;
 
 function plate(index, label, title, diagram, note) {

@@ -37,7 +37,10 @@ for (const [width, height] of viewports) {
       const extra = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
       expect.soft(extra, name + " horizontal overflow").toBeLessThanOrEqual(0);
       if (process.env.CAPTURE === "1" && (name === "Overview" || width === 1440 || width === 390))
-        await page.screenshot({ path: "portfolio-assets/" + name.toLowerCase() + "-" + width + ".png" });
+        await page.screenshot({
+          path: "portfolio-assets/" + name.toLowerCase() + "-" + width + ".png",
+          animations: "disabled",
+        });
       if (width === 1440 || width === 390) {
         const axe = await new AxeBuilder({ page })
           .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])

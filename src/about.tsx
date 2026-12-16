@@ -168,36 +168,30 @@ function Weave() {
   );
 }
 
-const phases = [
+const terms = [
+  ["Recipients", "Pay up to 16 wallets in one transaction. Each can receive a different amount."],
   [
-    "Sign a rule",
-    "Choose who gets paid, how often and how much. Sign the exact terms in your wallet and activate them onchain.",
+    "Schedule",
+    "Choose a preset or enter an interval in seconds. The next interval starts when the payment goes through.",
   ],
-  [
-    "Run on schedule",
-    "A worker submits each due payment. The vault checks the schedule and limits onchain before it transfers any tokens.",
-  ],
-  [
-    "Trace each transfer",
-    "Follow the transaction from its first attempt to confirmation. Revoke the rule to stop future transfers.",
-  ],
+  ["Spending cap", "If the next payment would put you over your limit, the vault stops the schedule."],
 ];
 const answers = [
   [
     "Who controls my vault?",
-    "Your wallet can withdraw available funds at any time. An executor can only send the amounts you authorized to the specified recipients. A scheduled payment doesn’t reserve funds.",
+    "Only you can withdraw from your vault. Scheduled payments draw from the available balance, so you can still withdraw funds before a payment is due.",
   ],
   [
     "What happens if a payment is late?",
-    "A worker can retry while the signed window is open. The next interval starts when the payment runs. Missed payments don’t stack up.",
+    "The worker can retry until your rule expires. If a weekly payment runs two days late, the next payment is due a week after it goes through.",
   ],
   [
     "Can I change a signed rule?",
-    "Revoke the active rule and sign a new one. Revocation is permanent once settled. A payment that settles ahead of the revocation can still go through.",
+    "Revoke the rule and sign a new one. Revocation stops future payments once confirmed. It can’t reverse a transfer that went through first.",
   ],
   [
     "Does the console use real funds?",
-    "The local console runs on a disposable Anvil chain. Its dUSD test token has no backing. Use the built-in wallet to try a payment without connecting a funded account.",
+    "No. The console uses dUSD, a test token with no monetary value. The local Anvil network includes a funded wallet so you can try a payment without using your own.",
   ],
 ];
 function Scale({
@@ -265,12 +259,8 @@ function Simulator() {
   return (
     <section id="simulator" className="simulator">
       <div>
-        <span className="kicker">Rule simulator</span>
-        <h2>When do payments stop?</h2>
-        <p>
-          Start with 2,000 dUSD and eight weekly payments. Change the terms to see how far the rule can
-          run.
-        </p>
+        <h2>Payment simulator</h2>
+        <p>See how many weekly payments a vault with 2,000 dUSD can make over eight weeks.</p>
         <div className="controls">
           <Scale label="Weekly payment" value={amount} min={25} max={500} step={25} set={setAmount} />
           <Scale label="Spending cap" value={cap} min={500} max={4000} step={100} set={setCap} />
@@ -314,9 +304,7 @@ function Simulator() {
             Remaining balance <b>{balance.toLocaleString("en-US")} dUSD</b>
           </p>
         </div>
-        <small>
-          Local calculation only. Assumes on-time execution, no deposits and no other withdrawals.
-        </small>
+        <small>Assumes payments run on time and the vault has no other activity.</small>
       </div>
     </section>
   );
@@ -335,38 +323,34 @@ function About() {
           <a href="#faq">FAQ</a>
         </nav>
         <a href="/" className="launch">
-          Launch console <ArrowUpRight />
+          Console <ArrowUpRight />
         </a>
       </header>
       <main className="wrap">
         <section className="hero">
           <div className="intro">
-            <span className="kicker">Programmable payments</span>
             <h1>
-              Sign once.
-              <br />
-              <span>Pay on repeat.</span>
+              Recurring <br />
+              <span>token payments</span>
             </h1>
             <p>
-              Schedule token transfers from your vault. Set the recipient, timing and spending cap in one
-              signed rule.
+              Choose who gets paid, how often and how much your vault can spend. Sign the schedule in
+              your wallet.
             </p>
             <div className="actions">
               <a href="/" className="primary">
                 Launch console <ArrowUpRight />
               </a>
               <a href="#simulator">
-                Try a rule <ArrowDown />
+                Try a schedule <ArrowDown />
               </a>
             </div>
-            <small>Test environment · No real funds</small>
           </div>
           <Weave />
         </section>
         <section id="how" aria-label="How it works">
-          {phases.map(([title, text], i) => (
+          {terms.map(([title, text]) => (
             <article key={title}>
-              <span className="number">0{i + 1}</span>
               <h2>{title}</h2>
               <p>{text}</p>
             </article>
@@ -394,7 +378,7 @@ function About() {
           Relayloom
         </a>
         <a href="/" className="launch">
-          Launch console <ArrowUpRight />
+          Console <ArrowUpRight />
         </a>
       </footer>
     </>

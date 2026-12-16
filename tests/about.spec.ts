@@ -11,7 +11,7 @@ for (const [width, height] of [
     await page.setViewportSize({ width, height });
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.goto("/about.html");
-    await expect(page.getByRole("heading", { level: 1 })).toContainText("Sign once.");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Recurring token payments");
     const motion = page.getByRole("button", { name: "Play animation" });
     await expect(motion).toBeVisible();
     await expect(page.locator("canvas")).toBeVisible();
@@ -25,7 +25,7 @@ for (const [width, height] of [
     await page.getByRole("button", { name: "Pause animation" }).click();
     await expect(motion).toBeVisible();
     await page.getByText("Who controls my vault?").click();
-    await expect(page.getByText(/Your wallet can withdraw/)).toBeVisible();
+    await expect(page.getByText(/Only you can withdraw/)).toBeVisible();
     const report = await new AxeBuilder({ page })
       .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
       .analyze();
@@ -40,7 +40,7 @@ test("Rule simulator applies pre-payment threshold, spending cap, balance and ti
 }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/about.html");
-  await page.getByRole("link", { name: "Try a rule" }).click();
+  await page.getByRole("link", { name: "Try a schedule" }).click();
   const preview = page.locator("[aria-live=polite]");
   await expect(preview).toContainText("6 of 8 payments");
   await expect(preview).toContainText("exceed the spending cap");

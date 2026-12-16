@@ -141,35 +141,15 @@ a:hover svg {
   width: 58%;
   z-index: 1;
 }
-.kicker,
-.number {
-  font: 400 12px var(--mono);
-  letter-spacing: 0.115em;
-  text-transform: uppercase;
-  color: #bfa5ff;
-}
-.kicker {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-.kicker:before {
-  content: "";
-  width: 27px;
-  height: 1px;
-  background: linear-gradient(90deg, #7350cc, #e7d8ff);
-}
 h1 {
-  font-size: clamp(64px, 6.45vw, 94px);
+  font-size: clamp(54px, 5.65vw, 82px);
   font-weight: 500;
   line-height: 1.045;
   letter-spacing: -0.052em;
-  margin: 28px 0 22px -5px;
+  margin: 0 0 26px -4px;
 }
 h1 span {
-  background: linear-gradient(114deg, #f2effc 0%, #d1bcff 59%, #9f80ef);
-  background-clip: text;
-  color: transparent;
+  color: var(--accent);
 }
 p {
   color: var(--muted);
@@ -185,7 +165,7 @@ p {
 }
 .actions {
   gap: 30px;
-  margin: 36px 0 17px;
+  margin: 35px 0 0;
 }
 .actions a {
   font-size: 16px;
@@ -304,19 +284,13 @@ footer {
   gap: 7%;
   padding: 50px 0 76px;
 }
-#how article {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  align-items: baseline;
-  gap: 12px 16px;
-}
 #how h2 {
   font-size: 22px;
   letter-spacing: -0.038em;
 }
 #how p {
   font-size: 15px;
-  grid-column: 2;
+  margin-top: 12px;
 }
 h2 {
   font-weight: 515;
@@ -335,7 +309,7 @@ h2 {
   align-items: center;
 }
 .simulator h2 {
-  margin: 21px 0 17px;
+  margin: 0 0 17px;
 }
 .controls {
   margin-top: 38px;
@@ -511,10 +485,10 @@ footer {
   }
   .intro p {
     font-size: 16px;
-    max-width: 22em;
+    max-width: min(21em, 39vw);
   }
   h1 {
-    font-size: 6.65vw;
+    font-size: 5.65vw;
     margin-left: -2px;
   }
   .hero {
@@ -537,12 +511,8 @@ footer {
   #how {
     gap: 4%;
   }
-  #how article {
-    display: block;
-  }
   #how h2 {
     font-size: 19px;
-    margin: 11px 0;
   }
   #how p {
     font-size: 14px;
@@ -588,23 +558,11 @@ footer {
     display: flex;
     flex-direction: column;
     min-height: 0;
-    padding: 52px 0 19px;
-  }
-  .kicker {
-    font-size: 11px;
-  }
-  .hero .kicker {
-    justify-content: center;
-  }
-  .hero .kicker:after {
-    content: "";
-    width: 27px;
-    height: 1px;
-    background: linear-gradient(-90deg, #7350cc, #e7d8ff);
+    padding: 58px 0 26px;
   }
   h1 {
-    font-size: clamp(42px, 13.2vw, 75px);
-    margin: 22px 0 19px;
+    font-size: clamp(36px, 11.6vw, 72px);
+    margin: 0 0 21px;
     line-height: 1.07;
     letter-spacing: -0.056em;
   }
@@ -612,9 +570,10 @@ footer {
     margin: auto;
     max-width: 23em;
     line-height: 1.52;
+    text-wrap: balance;
   }
   .actions {
-    margin: 25px 0 15px;
+    margin: 28px 0 20px;
     justify-content: center;
   }
   .primary {
@@ -638,11 +597,6 @@ footer {
     flex-direction: column;
     gap: 35px;
     padding: 56px 0;
-  }
-  #how article {
-    display: grid;
-    grid-template-columns: auto 1fr;
-    gap: 8px 14px;
   }
   #how h2 {
     margin: 0;
@@ -672,6 +626,18 @@ footer {
   }
   footer {
     padding: 28px 0;
+  }
+}
+@media (max-width: 364px) {
+  .actions {
+    gap: 16px;
+  }
+  .actions a {
+    gap: 6px;
+    font-size: 13px;
+  }
+  .primary {
+    padding-inline: 12px;
   }
 }
 @media (prefers-reduced-motion: no-preference) {
