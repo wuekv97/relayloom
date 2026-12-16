@@ -49,6 +49,8 @@ export class Providers {
             client.readContract({ address: d.loom, abi: loomAbi, functionName: "token" }),
           ]);
           if (id !== d.chainId || !isAddressEqual(token, d.token)) throw new Error("RPC mismatch");
+          if (d.chainId !== 31338 && Math.abs(Date.now() / 1000 - Number(head.timestamp)) > 120)
+            throw new Error("Stale testnet block");
           provider.ok = true;
           return head.number;
         } catch {
@@ -59,7 +61,8 @@ export class Providers {
         }
       }),
     );
-    const latest = checks.reduce((a, b) => Math.max(a, b), -1n);
+    let latest = -1n;
+    for (const height of checks) if (height > latest) latest = height;
     this.active = checks
       .flatMap((height, i) => {
         if (height + 2n < latest) this.providers[i]!.ok = false;

@@ -77,3 +77,23 @@ test("only one outstanding reservation per signer across replicas", async (t) =>
   await db.settle(pending[0]!, "retry", "transaction reverted");
   assert.equal((await pool.query("select from outbox where scope=$1", [scope])).rowCount, 0);
 });
+
+test("terminated backend aborts the transaction, pool reconnects and lease remains claimable", async (t) => {
+  const pool = database();
+  t.after(() => pool.end());
+  const db = new Store(pool, randomUUID(), randomUUID());
+  await db.migrate();
+  await pool.query(
+    "insert into jobs(scope,id,slot,owner,state) values ($1,'0x11',100,'0x11','scheduled')",
+    [db.scope],
+  );
+  await assert.rejects(
+    db.transaction(async (tx) => {
+      await tx.query("update jobs set state='dead' where scope=$1", [db.scope]);
+      await tx.query("select pg_terminate_backend(pg_backend_pid())");
+    }),
+  );
+  const recovered = await db.lease(100);
+  assert.ok(recovered);
+  assert.equal((await db.status(100)).dead, 0);
+});

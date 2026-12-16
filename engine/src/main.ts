@@ -34,6 +34,7 @@ if (owners.some((a) => !isAddress(a)) || (!local && !owners.length))
   throw new Error("Configure OWNER_ALLOWLIST");
 const urls = (env.RPC_URLS || d.rpc).split(",").map((s) => s.trim());
 for (const url of urls) {
+  if (!URL.canParse(url)) throw new Error("Invalid RPC URL");
   const target = new URL(url);
   if (
     local ? !["127.0.0.1", "localhost", "[::1]"].includes(target.hostname) : target.protocol !== "https:"
@@ -56,6 +57,7 @@ const store = new Store(
 const rpc = new Providers(d, urls);
 const worker = new Worker(store, rpc, {
   account,
+  owners,
   maxFee: BigInt(positive(env.MAX_FEE_WEI, 20000000000)),
   maxGas: BigInt(positive(env.MAX_GAS, 2500000)),
   replaceSeconds: positive(env.REPLACE_SECONDS, 45),

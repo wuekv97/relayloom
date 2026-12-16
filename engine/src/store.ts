@@ -94,16 +94,24 @@ export class Store {
 
   async transaction<T>(handler: (tx: PoolClient) => Promise<T>) {
     const tx = await this.pool.connect();
+    // pg-pool only handles errors for idle connections. Keep this handler
+    // installed while the client is checked out, including during RPC waits.
+    let broken = false;
+    const disconnected = () => {
+      broken = true;
+    };
+    tx.on("error", disconnected);
     try {
       await tx.query("begin");
       const result = await handler(tx);
       await tx.query("commit");
       return result;
     } catch (error) {
-      await tx.query("rollback").catch(() => undefined);
+      if (!broken) await tx.query("rollback").catch(disconnected);
       throw error;
     } finally {
-      tx.release();
+      tx.off("error", disconnected);
+      tx.release(broken);
     }
   }
   async migrate() {

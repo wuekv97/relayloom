@@ -201,3 +201,14 @@ test("RPC timeout failover, read-only status, redaction and health degradation",
   progress.tick = 0;
   assert.equal((await fetch(`${host}/health`)).status, 503);
 });
+
+test("operator policy changes block existing queued owners before signing", async (t) => {
+  const l = await local();
+  t.after(l.close);
+  const id = await l.register();
+  await l.sync();
+  const restricted = new Worker(l.db, l.providers, { ...l.policy, owners: [l.recipient] });
+  await restricted.work(await l.next());
+  assert.equal((await l.job(id)).error, "Owner outside sponsorship policy");
+  assert.equal(await l.db.takeIntent(), undefined);
+});

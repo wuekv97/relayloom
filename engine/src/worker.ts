@@ -1,5 +1,6 @@
 import { type Deployment, loomAbi } from "@relayloom/sdk";
 import {
+  type Address,
   createWalletClient,
   custom,
   defineChain,
@@ -18,6 +19,7 @@ import type { Intent, Lease, Occurrence, Store } from "./store.js";
 
 export interface Policy {
   account?: PrivateKeyAccount;
+  owners?: Address[];
   maxFee: bigint;
   maxGas: bigint;
   replaceSeconds: number;
@@ -47,6 +49,8 @@ export class Worker {
     if (revoked) return "revoked";
     if (next !== BigInt(item.slot) || head.timestamp < next) return "scheduled";
     if (head.timestamp > p.end) return "expired";
+    if (this.policy.owners?.length && !this.policy.owners.some((a) => isAddressEqual(a, p.owner)))
+      throw new PolicyError("Owner outside sponsorship policy");
     if (p.executor !== zeroAddress && !isAddressEqual(p.executor, d.executor))
       throw new PolicyError("Different executor required");
     const [, balance] = await client.readContract({ ...base, functionName: "vaults", args: [p.owner] });
@@ -172,6 +176,16 @@ export class Worker {
           throw e;
         }),
       );
+      if (item.bumps >= 3 && item.age >= this.policy.replaceSeconds) {
+        await this.db.settle(
+          item,
+          known ? "reconciling" : "retry",
+          known
+            ? "Fee escalation exhausted, transaction pending"
+            : "Transaction dropped after replacements",
+        );
+        return;
+      }
       if (!known) await this.rpc.run((c) => c.sendRawTransaction({ serializedTransaction: item.raw }));
       await this.db.settle(item, "pending", item.hash);
     } catch (e) {
