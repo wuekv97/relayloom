@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import pg, { type PoolClient } from "pg";
 import type { Address, Hash, Hex } from "viem";
@@ -71,8 +72,18 @@ export function database() {
   const local = fileURLToPath(new URL("../.state", import.meta.url));
   const pool = new pg.Pool({
     ...(process.env.DATABASE_URL
-      ? { connectionString: process.env.DATABASE_URL }
-      : { host: process.env.PGHOST || local, user: "relayloom", database: "postgres", port: 55438 }),
+      ? {
+          connectionString: process.env.DATABASE_URL,
+          ...(process.env.DB_PASSWORD_FILE
+            ? { password: readFileSync(process.env.DB_PASSWORD_FILE, "utf8").trim() }
+            : {}),
+        }
+      : {
+          host: process.env.RELAYLOOM_DB_DIR || local,
+          user: "relayloom",
+          database: "postgres",
+          port: 55438,
+        }),
     max: 12,
     connectionTimeoutMillis: 5000,
     statement_timeout: 10000,
@@ -226,6 +237,22 @@ export class Store {
   ) {
     return this.transaction(async (tx) => {
       const key = [this.signer, this.scope, item.lease];
+      // A receipt may arrive before the scanner covers its block. If that
+      // block disappears before the next scan there is no checkpoint to rewind.
+      // Keep the signed bytes until the matching canonical event is durable.
+      if (state === "mined") {
+        const indexed = await tx.query(
+          "select from jobs where scope=$1 and id=$2 and slot=$3 and hash=$4 and height is not null for update",
+          [this.scope, item.id, item.slot, item.hash],
+        );
+        if (!indexed.rowCount) {
+          await tx.query(
+            "update outbox set lease=null,retry_at=now()+interval '1 second' where signer=$1 and scope=$2 and lease=$3",
+            key,
+          );
+          return;
+        }
+      }
       const done = state === "mined" || state === "retry";
       const result = await tx.query(
         done

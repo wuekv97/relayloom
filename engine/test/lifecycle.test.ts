@@ -32,6 +32,8 @@ test("canonical log replay and crash recovery on either side of broadcast", asyn
   assert.equal(job.attempts, 1);
   assert.equal(job.confirmations, 2);
   assert.ok(Number(job.gasUsed) > 21000);
+  await l.resetTimer();
+  await restarted.monitor();
   assert.equal(await l.db.takeIntent(), undefined);
   assert.equal(await l.db.lease(Number(await l.now())), undefined);
   assert.deepEqual(await l.sdk.status(id), [0n, 10n, false]);
@@ -211,4 +213,25 @@ test("operator policy changes block existing queued owners before signing", asyn
   await restricted.work(await l.next());
   assert.equal((await l.job(id)).error, "Owner outside sponsorship policy");
   assert.equal(await l.db.takeIntent(), undefined);
+});
+
+test("a receipt lost before the next scan keeps its signed intent recoverable", async (t) => {
+  const l = await local();
+  t.after(l.close);
+  const id = await l.register();
+  await l.sync();
+  const snapshot = await l.dev.snapshot();
+  await l.worker.work(await l.next());
+  await l.worker.monitor();
+  await l.resetTimer();
+  await l.worker.monitor();
+  await l.dev.revert({ id: snapshot });
+  await l.dev.increaseTime({ seconds: 5 });
+  await l.dev.mine({ blocks: 1 });
+  assert.equal((await l.sync()).rewind, false);
+  await l.resetTimer();
+  await l.worker.monitor();
+  await l.sync();
+  assert.equal((await l.job(id)).state, "confirmed");
+  assert.deepEqual(await l.sdk.status(id), [0n, 10n, false]);
 });

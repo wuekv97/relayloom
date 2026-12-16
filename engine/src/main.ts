@@ -32,7 +32,8 @@ const owners = (env.OWNER_ALLOWLIST ?? "")
   .filter(Boolean) as Address[];
 if (owners.some((a) => !isAddress(a)) || (!local && !owners.length))
   throw new Error("Configure OWNER_ALLOWLIST");
-const urls = (env.RPC_URLS || d.rpc).split(",").map((s) => s.trim());
+const endpoints = env.RPC_URLS_FILE ? readFileSync(env.RPC_URLS_FILE, "utf8").trim() : env.RPC_URLS;
+const urls = (endpoints || d.rpc).split(",").map((s) => s.trim());
 for (const url of urls) {
   if (!URL.canParse(url)) throw new Error("Invalid RPC URL");
   const target = new URL(url);
