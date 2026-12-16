@@ -57,7 +57,7 @@ contract TestToken is ERC20 {
         if (behavior == Behavior.Block && to == target) revert Frozen();
         if (behavior == Behavior.Callback) {
             (bool ok, bytes memory reason) = target.call(abi.encodeCall(Loom.withdraw, (1)));
-            require(!ok && bytes4(reason) == bytes4(keccak256("ReentrancyGuardReentrantCall()")));
+            require(!ok && keccak256(reason) == keccak256(abi.encodeWithSignature("ReentrancyGuardReentrantCall()")));
         }
         super._update(from, to, behavior == Behavior.Tax ? value - 1 : value);
     }
@@ -165,7 +165,7 @@ contract VaultTest is Fixture {
     function testBatchIsAtomicWhenSecondPaymentFails() public {
         TestToken asset = new TestToken();
         loom = new Loom(asset);
-        asset.transfer(owner, 100);
+        require(asset.transfer(owner, 100));
         vm.startPrank(owner);
         asset.approve(address(loom), 100);
         loom.createVault();

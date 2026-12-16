@@ -4,9 +4,26 @@
   "type": "module",
   "description": "Typed vault and execution permission client for Relayloom",
   "sideEffects": false,
-  "files": ["dist", "README.md", "LICENSE"],
-  "exports": {".": {"types": "./dist/index.d.ts","import":"./dist/index.js"}},
-  "scripts": {"build":"tsc -p tsconfig.json","prepack":"npm run build","test":"tsx --test test/*.test.ts"},
-  "peerDependencies":{"viem":"^2.58.13"},
-  "license":"MIT"
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "prepack": "npm run build",
+    "test": "tsx --test test/*.test.ts",
+    "integration": "tsx --test test/integration.ts",
+    "check": "tsc -p tsconfig.test.json"
+  },
+  "peerDependencies": {
+    "viem": "^2.58.13"
+  },
+  "license": "MIT"
 }

@@ -38,7 +38,7 @@ contract Loom is EIP712, ReentrancyGuard {
         bool revoked;
     }
 
-    bytes32 private constant TYPE_HASH = keccak256(
+    bytes32 private constant PERMISSION_TYPE_HASH = keccak256(
         "Permission(address owner,address executor,address token,address[] recipients,uint256[] amounts,uint256 limit,uint256 minBalance,uint256 start,uint256 end,uint256 interval,uint256 nonce)"
     );
     IERC20 public immutable token;
@@ -124,7 +124,7 @@ contract Loom is EIP712, ReentrancyGuard {
         return _hashTypedDataV4(
             keccak256(
                 abi.encode(
-                    TYPE_HASH,
+                    PERMISSION_TYPE_HASH,
                     p.owner,
                     p.executor,
                     p.token,
@@ -149,7 +149,7 @@ contract Loom is EIP712, ReentrancyGuard {
         if (p.start == 0 || p.end < p.start || p.end < block.timestamp) revert InvalidWindow();
         uint256 count = p.recipients.length;
         if (count == 0 || count > 16 || count != p.amounts.length) revert InvalidBatch();
-        uint256 total;
+        uint256 total = 0;
         for (uint256 i; i < count; ++i) {
             if (p.recipients[i] == address(0) || p.recipients[i] == address(this)) revert InvalidRecipient();
             if (p.amounts[i] == 0) revert InvalidAmount();
