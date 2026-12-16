@@ -72,7 +72,7 @@ function App({ s }: { s: Source }) {
   const [revision, setRevision] = useState(0);
   const w = useWallet(s.net, () => setRevision((x) => x + 1));
   const owner = w.address ?? (s.net.demo ? s.d.owner : zeroAddress);
-  const { data: m, refresh, failure } = useData(() => s.load(owner), owner + revision, 4200);
+  const { data: m, refresh, failure } = useData(() => s.load(owner), owner, 4200, revision);
   const telemetry = useData(() => s.observe(owner), owner, 2800);
   const health = telemetry.failure ? undefined : telemetry.data;
   const jobs = health?.jobs ?? [];
@@ -507,7 +507,7 @@ function App({ s }: { s: Source }) {
           ) : typeof modal === "string" ? (
             m &&
             (modal === "New automation" ? (
-              <Composer s={s} m={m} w={w} />
+              <Composer key={owner} s={s} m={m} w={w} />
             ) : (
               <Transfer action={modal} s={s} m={m} w={w} />
             ))

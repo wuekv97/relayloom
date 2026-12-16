@@ -155,8 +155,8 @@ export function useWallet(net: Network, refresh: () => void) {
     clear();
     setPending("Preparing transaction…");
     try {
-      await action();
-      setNotice("Transaction confirmed");
+      const result = await action();
+      setNotice(result === "already-used" ? "Nonce status confirmed" : "Transaction confirmed");
       return true;
     } catch (e) {
       setError(message(e));
@@ -187,13 +187,13 @@ export function useWallet(net: Network, refresh: () => void) {
   );
   return { address, connect, disconnect, run, send, clear, pending, setPending, status, notice, signer };
 }
-export function useData<T>(read: () => Promise<T>, key: string, interval = 6000) {
+export function useData<T>(read: () => Promise<T>, key: string, interval = 6000, revision = 0) {
   const [data, setData] = useState<{ key: string; value: T }>();
   const [failure, setFailure] = useState("");
   const [version, setVersion] = useState(0);
   const reader = useRef(read);
   reader.current = read;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: version invalidates the last poll after a receipt
+  // biome-ignore lint/correctness/useExhaustiveDependencies: version and revision invalidate the last poll after a receipt
   useEffect(() => {
     let stopped = false,
       timer: number;
@@ -214,7 +214,7 @@ export function useData<T>(read: () => Promise<T>, key: string, interval = 6000)
       stopped = true;
       clearTimeout(timer);
     };
-  }, [version, key, interval]);
+  }, [version, key, interval, revision]);
   return {
     data: data?.key === key ? data.value : undefined,
     failure,

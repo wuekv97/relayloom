@@ -11,6 +11,7 @@ import { useState } from "react";
 import { encodeFunctionData, formatUnits, getAddress, zeroAddress } from "viem";
 import { cadence, type Snapshot, type Source, timestamp, total } from "./console";
 import { decimal, message, units, type useWallet } from "./network";
+import { recovery } from "./recovery";
 
 type Props = { s: Source; m: Snapshot; w: ReturnType<typeof useWallet> };
 export type Money = "Deposit" | "Withdraw" | "Mint" | "Create vault";
@@ -150,7 +151,17 @@ export function Scope({ p }: { p: Permission }) {
 export function Composer({ s, w, m }: Props) {
   const [mode, setMode] = useState("Recurring payment");
   const [rows, setRows] = useState([{ id: 1, to: "", amount: "" }]);
-  const [grant, setGrant] = useState<Permission>();
+  const journal = recovery(s.d, m.owner);
+  const [restored] = useState(() => {
+    try {
+      return { grant: journal.read() };
+    } catch {
+      return { failure: true };
+    }
+  });
+  const [locked, setLocked] = useState(!!restored.grant);
+  const [grant, setGrant] = useState<Permission | undefined>(restored.grant);
+  const [resolution, setResolution] = useState("");
   const [error, setError] = useState("");
   const [delay, setDelay] = useState("30");
   const [interval, setInterval] = useState("86400");
@@ -184,19 +195,63 @@ export function Composer({ s, w, m }: Props) {
       setError(message(e));
     }
   }
-  async function sign(p: Permission) {
+  async function resolveGrant(p: Permission, invalidate = false) {
     await w.run(async () => {
-      w.setPending("Sign the EIP-712 permission…");
+      const contract = { address: s.d.loom, abi: loomAbi } as const;
       const wallet = w.signer();
-      if ((await wallet.getChainId()) !== s.d.chainId) throw Error("Check wallet network.");
-      const signature = await wallet.signTypedData(typedPermission(s.d.chainId, s.d.loom, p));
-      return w.send(
-        s.d.loom,
-        encodeFunctionData({ abi: loomAbi, functionName: "activate", args: [p, signature] }),
-        "activation",
-      );
+      if (
+        wallet.account.address.toLowerCase() !== p.owner.toLowerCase() ||
+        (await wallet.getChainId()) !== s.d.chainId
+      )
+        throw Error("Check wallet account and network.");
+      const id = permissionId(s.d.chainId, s.d.loom, p);
+      const consumed = await s.net.client.readContract({
+        ...contract,
+        functionName: "used",
+        args: [p.owner, p.nonce],
+      });
+      if (consumed) {
+        const rule = await s.net.client.readContract({
+          ...contract,
+          functionName: "permission",
+          args: [id],
+        });
+        journal.clear();
+        setResolution(
+          rule.owner === zeroAddress
+            ? "This nonce has already been consumed. This rule cannot activate."
+            : "This rule already registered. Look up its ID in Automations and revoke it there if needed.",
+        );
+        return "already-used";
+      }
+      if (invalidate) {
+        await w.send(
+          s.d.loom,
+          encodeFunctionData({ abi: loomAbi, functionName: "invalidateNonce", args: [p.nonce] }),
+          "nonce invalidation",
+        );
+        setResolution("Nonce invalidated. This signed rule cannot activate.");
+      } else {
+        journal.lock(p);
+        setLocked(true);
+        w.setPending("Sign the EIP-712 permission…");
+        const signature = await wallet.signTypedData(typedPermission(s.d.chainId, s.d.loom, p));
+        await w.send(
+          s.d.loom,
+          encodeFunctionData({ abi: loomAbi, functionName: "activate", args: [p, signature] }),
+          "activation",
+        );
+      }
+      journal.clear();
     });
   }
+  if (restored.failure)
+    return (
+      <p role="alert">
+        Cannot access the recovery record. Check browser session storage and review earlier grants
+        on-chain before signing.
+      </p>
+    );
   if (grant)
     return (
       <>
@@ -208,21 +263,39 @@ export function Composer({ s, w, m }: Props) {
         <p className="hash">ID · {permissionId(s.d.chainId, s.d.loom, grant)}</p>
         <p>
           Signing authorizes these transfers without further prompts. Anyone with the signature can
-          activate it. Revoke on-chain to stop future runs.
+          activate it. Cancelling activation does not cancel a signature. Revoke on-chain to stop future
+          runs.
         </p>
+        {resolution && <p>{resolution}</p>}
+        {locked && !w.notice && !w.pending && (
+          <p role="alert">
+            Unresolved authorization. Retry this same permission or invalidate its nonce. Until the chain
+            confirms one outcome, do not sign another rule. Keep this tab open for recovery.
+          </p>
+        )}
         {!w.notice && (
           <div className="actions">
-            <button
-              disabled={!!w.pending}
-              onClick={() => {
-                w.clear();
-                setGrant(undefined);
-              }}
-            >
-              Edit
-            </button>
-            <button className="cta" disabled={!!w.pending} onClick={() => sign(grant)}>
-              Sign & activate
+            {locked ? (
+              <button
+                className="danger"
+                disabled={!!w.pending}
+                onClick={() => resolveGrant(grant, true)}
+              >
+                Invalidate nonce
+              </button>
+            ) : (
+              <button
+                disabled={!!w.pending}
+                onClick={() => {
+                  w.clear();
+                  setGrant(undefined);
+                }}
+              >
+                Edit
+              </button>
+            )}
+            <button className="cta" disabled={!!w.pending} onClick={() => resolveGrant(grant)}>
+              {locked ? "Retry same rule" : "Sign & activate"}
             </button>
           </div>
         )}
