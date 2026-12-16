@@ -11,6 +11,7 @@ import { useState } from "react";
 import { encodeFunctionData, formatUnits, getAddress, zeroAddress } from "viem";
 import { cadence, type Snapshot, type Source, timestamp, total } from "./console";
 import { decimal, message, units, type useWallet } from "./network";
+import { ExecutionSupport, sponsorship } from "./Pilot";
 import { recovery } from "./recovery";
 import { SignerLine } from "./Wallet";
 
@@ -171,7 +172,8 @@ export function Scope({ p }: { p: Permission }) {
     </dl>
   );
 }
-export function Composer({ s, w, m }: Props) {
+export function Composer({ s, w, m, eligible }: Props & { eligible?: boolean }) {
+  const designated = s.net.demo || eligible === true;
   const [mode, setMode] = useState("Recurring payment");
   const [rows, setRows] = useState([{ id: 1, to: "", amount: "" }]);
   const journal = recovery(s.d, m.owner);
@@ -195,6 +197,7 @@ export function Composer({ s, w, m }: Props) {
   const single = mode === "One-time transfer";
   const batch = mode === "Treasury distribution";
   function review() {
+    if (!open && !designated) return;
     try {
       const outputs = batch ? rows : rows.slice(0, 1);
       const start = m.now + BigInt(delay);
@@ -255,6 +258,14 @@ export function Composer({ s, w, m }: Props) {
         );
         setResolution("Nonce invalidated. This signed rule cannot activate.");
       } else {
+        // Eligibility may change while a permission is under review. Never
+        // change its signed executor or block nonce invalidation on a failed check.
+        if (!s.net.demo && p.executor !== zeroAddress) {
+          w.setPending("Checking execution sponsorship…");
+          const latest = await s.observe(p.owner).catch(() => undefined);
+          if (p.executor.toLowerCase() !== s.d.executor.toLowerCase() || sponsorship(latest) !== true)
+            throw Error("Execution sponsorship could not be confirmed. No new signature was requested.");
+        }
         const signer = await w.signer();
         journal.lock(p);
         setLocked(true);
@@ -293,6 +304,9 @@ export function Composer({ s, w, m }: Props) {
           activate it. Cancelling activation does not cancel a signature. Revoke on-chain to stop future
           runs.
         </p>
+        {!s.net.demo && !w.notice && (
+          <ExecutionSupport eligible={eligible} open={grant.executor === zeroAddress} />
+        )}
         <SignerLine s={s} w={w} />
         {resolution && <p>{resolution}</p>}
         {locked && !w.notice && !w.pending && (
@@ -322,7 +336,11 @@ export function Composer({ s, w, m }: Props) {
                 Edit
               </button>
             )}
-            <button className="cta" disabled={!!w.pending} onClick={() => resolveGrant(grant)}>
+            <button
+              className="cta"
+              disabled={!!w.pending || (!designated && grant.executor !== zeroAddress)}
+              onClick={() => resolveGrant(grant)}
+            >
               {locked ? "Retry same rule" : "Sign & activate"}
             </button>
           </div>
@@ -470,12 +488,15 @@ export function Composer({ s, w, m }: Props) {
       <label>
         Execution access
         <select value={open ? "any" : "worker"} onChange={(e) => setOpen(e.target.value === "any")}>
-          <option value="worker">Designated executor</option>
+          <option value="worker" disabled={!designated}>
+            {designated ? "Designated executor" : "Designated executor · unavailable"}
+          </option>
           <option value="any">Permissionless</option>
         </select>
       </label>
+      {!s.net.demo && <ExecutionSupport eligible={eligible} open={open} />}
       {error && <p role="alert">{error}</p>}
-      <button type="submit" className="cta full">
+      <button type="submit" disabled={!open && !designated} className="cta full">
         Review permission <ArrowRight />
       </button>
     </form>

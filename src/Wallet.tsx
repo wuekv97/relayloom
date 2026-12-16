@@ -8,7 +8,7 @@ import { decimal, short, useData, type useWallet } from "./network";
 import { useWalletOptions, type WalletOption } from "./providers";
 
 type Connection = ReturnType<typeof useWallet>;
-type WalletProps = { s: Source; w: Connection; close: () => void };
+type WalletProps = { s: Source; w: Connection; close: () => void; gasInterval: number };
 
 // A compact, mirrored index of the actual address bytes. The full checksummed
 // address stays available beside it for verification and copying.
@@ -136,11 +136,22 @@ function Picker({ s, w, close }: WalletProps) {
     </div>
   );
 }
-function Account({ s, w, m, close, address }: { m?: Snapshot; address: Address } & WalletProps) {
-  const gas = useData(async () => {
-    if ((await s.net.client.getChainId()) !== s.d.chainId) throw Error("Check network");
-    return s.net.client.getBalance({ address });
-  }, address);
+function Account({
+  s,
+  w,
+  m,
+  close,
+  address,
+  gasInterval,
+}: { m?: Snapshot; address: Address } & WalletProps) {
+  const gas = useData(
+    async () => {
+      if ((await s.net.client.getChainId()) !== s.d.chainId) throw Error("Check network");
+      return s.net.client.getBalance({ address });
+    },
+    address,
+    gasInterval,
+  );
   const wallet = m?.owner.toLowerCase() === address.toLowerCase() ? m : undefined;
   const balance = wallet ? decimal(wallet.wallet, 6, wallet.wallet % 10000n ? 6 : 2) : "—";
   return (

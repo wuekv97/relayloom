@@ -2455,3 +2455,90 @@ dialog:has(.provider-picker, .account-view) {
 .gas-amount[open] small {
   margin-top: 8px;
 }
+
+.entry {
+  min-height: 100svh;
+  display: grid;
+  place-items: center;
+  margin-block: 0;
+  padding: 38px 0;
+}
+.entry .instrument {
+  display: block;
+  width: min(100%, 456px);
+  padding: clamp(24px, 6vw, 38px);
+}
+.entry .display {
+  margin: 24px 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  justify-content: space-between;
+}
+.entry .display svg {
+  height: 29px;
+  max-width: 46%;
+  filter: drop-shadow(0 0 3px #ff5b184c);
+}
+.entry p {
+  color: #474841;
+  font-size: 14px;
+}
+.entry .actions {
+  margin-top: 21px;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+.entry .actions a {
+  text-decoration: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.entry .actions svg {
+  width: 16px;
+  height: 16px;
+}
+.entry .cta {
+  border-radius: 6px;
+  border: 1px solid #d24410;
+  padding-inline: 16px;
+  min-height: 42px;
+}
+.support {
+  padding: 12px 14px;
+  margin: 12px 0 16px;
+  background: #e7e5dd;
+  border-radius: 6px;
+}
+.support strong {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-weight: 600;
+  font-size: 13px;
+}
+.support i {
+  background: #cb4314;
+}
+.support.supported i {
+  background: #347358;
+}
+.support p {
+  margin: 4px 0 0 15px;
+  color: #51514b;
+}
+@media (max-width: 400px) {
+  .entry .actions {
+    flex-direction: column;
+  }
+  .entry .cta {
+    width: 100%;
+    justify-content: center;
+  }
+  .entry .display {
+    padding: 14px;
+    font-size: 12px;
+  }
+}

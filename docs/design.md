@@ -1,24 +1,38 @@
 # Relayloom interface
 
-Relayloom has two entry points. The [product page](../about.html) lets someone try a payment schedule without an account. The [console](../index.html) reads vault balances, signed rules and live worker telemetry. Both pages use eight keys. Each key selects a week on the product page and a permission in the console.
+The [product page](../about.html) lets you try a weekly schedule without an account. The [second entry point](../src/boot.tsx) opens either a standalone planner or the test console. The same eight keys select a week, a planned payment or a signed permission.
 
 [Product page on desktop](../portfolio-assets/about-1440.png) · [Product page on mobile](../portfolio-assets/about-390.png) · [Console on desktop](../portfolio-assets/overview-1440.png) · [Console on mobile](../portfolio-assets/overview-390.png)
 
-## From a schedule to a payment
+## Standalone planner
 
-The [eight-week simulator](../src/Schedule.ts) starts with 2,000 dUSD. Change the weekly amount, total spending cap or minimum pre-payment balance. Each step checks whether another full transfer fits and explains what stops the schedule. The calculation assumes on-time execution with no deposits or other withdrawals. It runs locally without a wallet, chain connection or operator.
+Build with `VITE_LANDING_ROOT=true VITE_PLANNER_ONLY=true` and configure the host to serve `about.html` at `/` and `index.html` at `/console`. **Open planner** carries the mixer settings in a URL fragment such as `#amount=250&cap=1500&minimum=0`. The [planner](../src/Planner.tsx) calculates projections locally. It never requests a signature or moves funds.
 
-Turn the [amount dial](../src/Sequencer.tsx) by dragging up or right to increase the amount and down or left to decrease it. Tapping the left or right half changes the amount by 25 dUSD. The same control accepts keyboard arrows, Home and End. The first mixer fader reads and writes the same value. Press a numbered key to pause playback and inspect a week. The display shows the post-payment balance or HOLD if the next payment cannot run. The orange transport key pauses or resumes the sequence. Playback starts paused with reduced motion. The timer stops when both displays leave the viewport.
+Enter USDC amounts for 1–16 recipients and choose 1–52 weekly, fortnightly or monthly dates. If a month is too short, the date falls on its last day. The next month uses the original day when possible. The [schedule calculation](../src/plan.ts) uses integer micro-USDC. A missed budget check puts the entire batch and later dates on hold.
+
+Download the CSV to keep all dates, amounts and optional EVM addresses. The calendar export contains all-day reminders for covered dates and omits recipient addresses. The app keeps no saved copy of the draft.
+
+[Desktop planner](../portfolio-assets/planner-1440.png) · [Mobile planner](../portfolio-assets/planner-390.png)
+
+## Sequencer and mixer
+
+The [eight-week simulator](../src/Schedule.ts) starts with a projected balance of 2,000 USDC in the standalone build or 2,000 dUSD in the test build. Change the weekly amount, total spending cap or minimum pre-payment balance. Each step checks whether another full transfer fits and explains what stops the schedule. The calculation assumes on-time execution with no deposits or other withdrawals.
+
+Turn the [amount dial](../src/Sequencer.tsx) by dragging up or right to increase the amount and down or left to decrease it. Tapping the left or right half changes the amount by 25 units. The same control accepts keyboard arrows, Home and End. The first mixer fader reads and writes the same value. Press a numbered key to pause playback and inspect a week. The display shows the post-payment balance or HOLD if the next payment cannot run. The orange transport key pauses or resumes the sequence. Playback starts paused with reduced motion. The timer stops when both displays leave the viewport.
 
 The [mixer](../src/Mixer.tsx) shows eight closing balances. Selecting a column pauses both displays and reports the payment and remaining funds. Export CSV saves starting and closing balances for each week with the projected payment. Reset restores the three original inputs. The [manual](../src/Manual.tsx) pairs each topic with a [technical drawing](../src/ManualDiagram.tsx). Its previous and next keys wrap around the five pages.
 
 [Desktop mixer](../portfolio-assets/mixer-1440.png) · [Mobile mixer](../portfolio-assets/mixer-390.png) · [Desktop manual](../portfolio-assets/manual-1440.png) · [Mobile manual](../portfolio-assets/manual-390.png)
 
-In the console, the [rule bank](../src/Overview.tsx) shows eight permissions per page. Selecting a key changes the display without sending a transaction. The display opens the permission details. Selection follows the rule ID through data refreshes.
+## Test console
+
+With both flags unset, `/about.html` opens the product page and `/` opens the console. The [rule bank](../src/Overview.tsx) shows eight permissions per page. Selecting a key changes the display without sending a transaction. The display opens the permission details. Selection follows the rule ID through data refreshes.
 
 The wordmark links back to the product page. Launch the console to inspect the local seeded vault in read-only mode. Connect a wallet for deposits, withdrawals and new rules. A signed permission includes the exact recipient amounts, executor policy, time window, nonce and limits. The review dialog shows the contract and chain. If activation fails after signing, the same tab keeps the public terms and offers a retry or nonce invalidation. It never saves the signature. Revoke a registered rule from its detail view.
 
 The [wallet picker](../src/Wallet.tsx) listens for [EIP-6963](https://eips.ethereum.org/EIPS/eip-6963) announcements and supports older injected providers. The selected provider handles account access, network changes and signing. Provider names are self-reported. The address fingerprint is a visual aid. Check the full address and chain before signing.
+
+On a remote testnet, the [console](../src/Pilot.tsx) waits for a connected wallet before polling. A designated rule requires confirmed sponsorship for this owner and an active worker. The console rechecks before requesting a signature. If sponsorship is unavailable, you can explicitly choose permissionless execution and arrange for someone to submit payments.
 
 [Wallet selection](../portfolio-assets/wallet-choice-1440.png) · [Mobile selection](../portfolio-assets/wallet-choice-390.png) · [Account](../portfolio-assets/connected-wallet-1440.png) · [Mobile account](../portfolio-assets/connected-wallet-390.png)
 

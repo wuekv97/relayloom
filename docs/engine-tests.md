@@ -14,16 +14,20 @@ npm run benchmark -w engine
 
 ## Verified scenarios
 
-The local backend run passed 15 tests against Node 22.23.2, PostgreSQL 18.3 and Anvil 1.7.1. Tests use actual vault contracts, SDK signatures and RPC broadcasts.
+The local campaign passed 22 backend tests and 24 browser tests. Backend integration tests use actual vault contracts, SDK signatures and local RPC broadcasts. The pilot browser fixture presents a Base Sepolia profile using reads from disposable Anvil. It never contacts a public chain or signs a transaction.
 
 | Suite | Coverage |
 | --- | --- |
 | [Queue](../engine/test/queue.test.ts) | Fee bump and retry math, duplicate insertion, rollback, 30 competing leases for a single job, expired lease fencing, eight concurrent signer reservations and forced PostgreSQL session loss, file-mounted password handling |
+| [Polling](../engine/test/polling.test.ts) | Wake-up deadlines, idle heartbeats, pending work, bounded log ranges, checkpoint recovery, RPC counts and owner-specific sponsorship |
 | [Lifecycle](../engine/test/lifecycle.test.ts) | Restart around broadcast, reorganizations both before indexing and after depth threshold, revoked grant and reverted receipt, waiting and expiry, insufficient gas and dead letters, nonce conflict, actual fee replacement with mining paused, provider timeout and read-only API, sponsorship policy change and a pending owner withdrawal race with mining disabled |
 | [Wallet workflows](../tests/flows.spec.ts) | Missing wallet, EIP-6963 discovery with injected test providers, account changes after signing, clipboard, exact gas display, injected Anvil signer, network switching, vault creation if absent, mint, exact approval, deposit, invalid input, four EIP-712 authorizations, live one-time and treasury execution, execution explorer, conditional wait, revocation and withdrawal |
 | [Console](../tests/product.spec.ts) | Four viewport sizes, keyboard focus, wallet and rule dialogs, sampled accessibility checks, RPC failure and retry, workspace search, sorting and state filters |
+| [Pilot](../tests/pilot.spec.ts) | Missing configuration, unlisted wallets, unknown sponsorship, eligibility changes during review and pausing reads while hidden |
 | [Authorization recovery](../tests/recovery.spec.ts) | Retrying the same permission after interrupted activation and cancelling an unused nonce |
 | [Product page](../tests/about.spec.ts) | Two viewport sizes, motion controls, keyboard-driven simulation, visible balance bars, shared week selection, CSV values, illustrated manual, navigation to the console and sampled accessibility checks |
+
+The [standalone planner tests](../tooling/plan.test.ts) run separately with `npx tsx --test tooling/plan.test.ts`. They cover micro-USDC precision, calendar dates, batch limits, input validation and exports.
 
 Use the [local launcher](local.md) for the Playwright suite. It signs only with a local unlocked account. A separate native smoke run verified a cache key after a scrape, then stopped the isolated Redis process and confirmed HTTP readiness and metrics continued through PostgreSQL. The production server modules loaded after a clean dependency install and workspace-only production reinstall. Compose configuration validated locally. A Docker daemon timeout prevented an image build and live Compose test. The PostgreSQL bootstrap role and worker schema migration also passed in a temporary SCRAM-authenticated cluster. Native promtool 3.17.0 validated the configuration, metric output and all four rules. Unit tests cover provider fallback, outage, terminal failure and a stalled job with a ten-minute delay. A native Prometheus 3.17.0 smoke test with the scrape target mapped to loopback returned one live worker and four healthy rules. External alert delivery and testnet behavior remain unverified.
 

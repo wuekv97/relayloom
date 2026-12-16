@@ -1,4 +1,5 @@
 import { useId } from "react";
+import { plannerOnly } from "./routes";
 
 // Two ink separations. Paper is reserved for knockouts where parts overlap.
 const black = "#272722",
@@ -302,7 +303,49 @@ function Permission({ hatch }: Plate) {
     </>
   );
 }
-const drawings = [Deck, Wallet, Vault, Timing, Permission];
+function Calendar({ hatch }: Plate) {
+  return (
+    <>
+      <g transform="matrix(.96 -.14 .36 .86 46 53)">
+        <Casing w={256} h={184} hatch={hatch} />
+        <path d="M2 36h252" strokeWidth="3" />
+        {series(7).map((i) => (
+          <g key={i * 32} transform={`translate(${32 + i * 32} 9)`}>
+            <circle r="6" fill={black} />
+            <path d="M0 0v-19a4 4 0 0 0-8 0v7" strokeWidth="6" />
+            <path d="M0 0v-19a4 4 0 0 0-8 0v7" stroke={paper} strokeWidth="2" />
+          </g>
+        ))}
+        <g transform="translate(16 48)">
+          {series(35).map((i) => (
+            <rect
+              key={i * 32}
+              x={(i % 7) * 32}
+              y={Math.floor(i / 7) * 25}
+              width="27"
+              height="20"
+              rx="3"
+              fill={i % 7 === 2 ? spot : i < 2 || i > 32 ? hatch : paper}
+            />
+          ))}
+        </g>
+      </g>
+      <g transform="matrix(.97 -.15 .18 .95 313 68)">
+        <path d="M-5 10H114l33 33v112H-5Z" fill={hatch} />
+        <path d="M0 0H115l32 32v115H0Z" fill={paper} strokeWidth="2.7" />
+        <path d="M115 0v32h32" fill={hatch} />
+        <path d="M16 48h114M16 61h114M16 74h114M16 87h114" strokeWidth="1.3" />
+        <path d="M39 41v53m46-53v53" strokeWidth="1.2" />
+        <text x="15" y="31" fontSize="21" fontWeight="bold" fill={black} stroke="none">
+          CSV
+        </text>
+        <circle cx="92" cy="117" r="20" fill={spot} />
+        <path d="M92 106v22m-9-9 9 9 9-9" strokeWidth="3" />
+      </g>
+    </>
+  );
+}
+const drawings = [Deck, Wallet, Vault, Timing, plannerOnly ? Calendar : Permission];
 export function ManualDiagram({ topic }: { topic: number }) {
   const Device = drawings[topic] ?? Deck;
   const id = useId();

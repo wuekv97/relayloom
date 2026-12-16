@@ -5,6 +5,7 @@ import { type Address, type Hex, isAddress, isAddressEqual, zeroAddress } from "
 import { privateKeyToAccount } from "viem/accounts";
 import { api } from "./api.js";
 import { scan } from "./indexer.js";
+import { heartbeatWindow, polling } from "./polling.js";
 import { failure, Providers } from "./rpc.js";
 import { database, Store } from "./store.js";
 import { Worker } from "./worker.js";
@@ -49,7 +50,7 @@ if (!local && (!key || !/^0x[0-9a-fA-F]{64}$/.test(key) || env.ENABLE_TESTNET !=
 const account = key ? privateKeyToAccount(key as Hex) : undefined;
 if (account && !isAddressEqual(account.address, d.executor)) throw new Error("Executor mismatch");
 const depth = positive(env.CONFIRMATIONS, local ? 2 : 24);
-const interval = positive(env.POLL_MS, local ? 1000 : 3000);
+const cadence = polling(local, env);
 const store = new Store(
   database(),
   `${d.chainId}:${d.loom.toLowerCase()}`,
@@ -62,9 +63,10 @@ const worker = new Worker(store, rpc, {
   maxFee: BigInt(positive(env.MAX_FEE_WEI, 20000000000)),
   maxGas: BigInt(positive(env.MAX_GAS, 2500000)),
   replaceSeconds: positive(env.REPLACE_SECONDS, 45),
+  balancePollSeconds: cadence.idleMs > cadence.activeMs ? Math.max(5, cadence.idleMs / 1000) : 5,
 });
-const progress = { head: 0, tick: 0 };
-const server = api(store, rpc, progress);
+const progress = { head: 0, tick: 0, heartbeatMs: 30000 };
+const server = api(store, rpc, progress, owners);
 const log = (event: string, data: Record<string, unknown> = {}) =>
   console.info(
     JSON.stringify({
@@ -74,23 +76,26 @@ const log = (event: string, data: Record<string, unknown> = {}) =>
       ...data,
     }),
   );
-let stopping = false;
+const stop = new AbortController();
 for (const signal of ["SIGINT", "SIGTERM"])
   process.on(signal, () => {
-    stopping = true;
+    stop.abort();
   });
 let migrated = false;
 server.listen(positive(env.PORT, 8787), env.BIND ?? "127.0.0.1", () =>
   log("listening", { chain: d.chainId }),
 );
-while (!stopping) {
+while (!stop.signal.aborted) {
+  let delay = cadence.activeMs;
   try {
     if (!migrated) {
       await store.migrate();
       migrated = true;
     }
     await rpc.probe();
-    const result = await rpc.run((chain) => scan({ chain, store, manifest: d, depth, owners }));
+    const result = await rpc.run((chain) =>
+      scan({ chain, store, manifest: d, depth, owners, logRange: cadence.logRange }),
+    );
     progress.head = result.head;
     if (result.rewind) log("checkpoint_rewind", { head: result.head });
     if (result.behind) continue;
@@ -101,12 +106,19 @@ while (!stopping) {
       await worker.work(next);
       await worker.monitor();
     }
-    await store.heartbeat();
+    delay = await store.nextPoll(result.time, cadence);
+    const windowMs = heartbeatWindow(delay, cadence.activeMs);
+    await store.heartbeat(windowMs);
+    progress.heartbeatMs = windowMs;
     progress.tick = Date.now();
   } catch (e) {
+    delay = cadence.activeMs;
     log("cycle_failed", { reason: failure(e) });
   }
-  await wait(interval);
+  await wait(delay, undefined, { signal: stop.signal }).catch((error) => {
+    if (!stop.signal.aborted) throw error;
+  });
 }
 server.close();
+if (migrated) await store.offline().catch(() => log("heartbeat_cleanup_failed"));
 await store.pool.end();

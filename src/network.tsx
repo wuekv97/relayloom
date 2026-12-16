@@ -38,7 +38,7 @@ export function network(id: number, localId: number, port: number, rpc?: string)
   const client = createPublicClient({
     chain,
     transport: http(url, { timeout: 6000, retryCount: 1, batch: true }),
-    pollingInterval: 500,
+    pollingInterval: local ? 500 : 2500,
     cacheTime: 0,
   });
   const demo = local && ["127.0.0.1", "localhost"].includes(location.hostname);
@@ -267,6 +267,36 @@ export function useWallet(net: Network, refresh: () => void, onChange: () => voi
     signer,
   };
 }
+// Pause background reads only. Wallet requests and pending receipt monitors
+// have independent lifetimes, including while an extension has focus.
+export function usePolling(local: boolean, connected: boolean) {
+  const [mode, setMode] = useState<"active" | "idle" | "hidden">(() =>
+    document.hidden ? "hidden" : "active",
+  );
+  useEffect(() => {
+    if (local || !connected) return;
+    let timer: number;
+    function activity() {
+      clearTimeout(timer);
+      if (document.hidden) {
+        setMode("hidden");
+        return;
+      }
+      setMode("active");
+      timer = window.setTimeout(() => setMode("idle"), 60000);
+    }
+    const events = ["visibilitychange", "pointerdown", "keydown", "scroll"];
+    for (const event of events) document.addEventListener(event, activity, { passive: true });
+    activity();
+    return () => {
+      clearTimeout(timer);
+      for (const event of events) document.removeEventListener(event, activity);
+    };
+  }, [local, connected]);
+  return (localMs: number, publicMs: number) =>
+    local ? localMs : !connected || mode === "hidden" ? 0 : mode === "idle" ? 90000 : publicMs;
+}
+
 export function useData<T>(read: () => Promise<T>, key: string, interval = 6000, revision = 0) {
   const [data, setData] = useState<{ key: string; value: T }>();
   const [failure, setFailure] = useState("");
@@ -275,6 +305,7 @@ export function useData<T>(read: () => Promise<T>, key: string, interval = 6000,
   reader.current = read;
   // biome-ignore lint/correctness/useExhaustiveDependencies: version and revision invalidate the last poll after a receipt
   useEffect(() => {
+    if (!interval) return;
     let stopped = false,
       timer: number;
     async function load() {

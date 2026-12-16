@@ -22,6 +22,9 @@ x-engine: &engine
     ENABLE_TESTNET: ${ENABLE_TESTNET:?Expected 84532 or 421614}
     OWNER_ALLOWLIST: ${OWNER_ALLOWLIST:?Set approved vault owners}
     MAX_FEE_WEI: ${MAX_FEE_WEI:-20000000000}
+    POLL_MS: ${POLL_MS:-3000}
+    IDLE_POLL_MS: ${IDLE_POLL_MS:-${POLL_MS:-3000}}
+    LOG_RANGE_BLOCKS: ${LOG_RANGE_BLOCKS:-500}
     MAX_GAS: ${MAX_GAS:-2500000}
     CONFIRMATIONS: ${CONFIRMATIONS:-24}
   secrets: [executor, providers, manifest, db_password]

@@ -56,12 +56,52 @@ If overriding RELAYLOOM_DB_DIR, archive that directory instead. Do not mix the s
 | RELAYLOOM_DB_DIR | Isolated local cluster and socket path, at most 85 bytes. Use a private 0700 directory. Does not override DATABASE_URL. |
 | REDIS_URL | Optional Redis connection for a two-second metrics scrape cache only. Loss of cache does not affect execution. |
 | BIND / PORT | HTTP interface, defaults to 127.0.0.1 and 8787. |
-| POLL_MS | Delay after a complete cycle. Default 1000 locally or 3000 on testnets. Allow for RPC latency. |
+| POLL_MS | Delay after an active cycle. Default 1000 locally or 3000 on testnets. Allow for RPC latency. |
+| IDLE_POLL_MS | Optional delay ceiling when idle. Defaults to POLL_MS. Set a whole number between POLL_MS and 120000. |
+| LOG_RANGE_BLOCKS | Maximum blocks per eth_getLogs request, 1 through 500 inclusive. Defaults to 500. Match the smallest limit across all configured endpoints. |
 | CONFIRMATIONS | Operational finalization depth, 2 local or 24 testnet. L1 settlement is outside this calculation. |
 | MAX_FEE_WEI / MAX_GAS | Maximum fee per gas 20000000000 wei and gas limit 2500000 units per transaction. Extra rollup data fees and aggregate gas costs can apply. |
 | REPLACE_SECONDS | Default 45 seconds before replacement. Three bumps maximum. |
 
 Do not rotate signer or allowlist mid-flight. Drain and reconcile pending work first. To add owners whose activations predate the checkpoint, prepare a fresh isolated database and replay after draining the old scheduler. All replicas must share the same policy and database. Do not run both schedulers concurrently.
+
+## Low-traffic operation on a shared server
+
+Use a single operator process with a dedicated database and role on the existing PostgreSQL server. The operator owns its tables and applies a schema migration on startup. Give it a dedicated database even when other applications share the same PostgreSQL instance. Additional replicas duplicate scanning and provider probes. Redis is optional. Leave REDIS_URL unset to skip the scrape cache. Keep HTTP on loopback behind the server's existing authenticated, rate-limited gateway.
+
+For an occasional Base Sepolia demonstration, pass the following environment settings to the operator process alongside the manifest, database, testnet signer and sponsorship settings above. These settings alone do not enable testnet signing.
+
+```bash
+export POLL_MS=3000
+export IDLE_POLL_MS=120000
+export LOG_RANGE_BLOCKS=500
+```
+
+With those settings, the worker may take up to two minutes plus network and processing time to discover a new grant, a revocation, an independently submitted payment or a top-up. A rule with a shorter validity window could expire before discovery. Leave IDLE_POLL_MS unset for interactive demonstrations or time-sensitive schedules. The vault checks the current authorization at execution time, even when the displayed history trails the chain.
+
+- **Known deadlines.** The worker aims to wake two active intervals before a known due slot. A clock ahead of the latest block can shorten that sleep. Only the chain timestamp permits a lease for a due payment. Database time still controls retries and expired leases.
+- **Open work.** Signed intents and confirmations awaiting depth keep the active interval. The worker processes additional scan ranges immediately when behind. A failed cycle retries at the active interval. A grant waiting for more funds is rechecked on the idle interval, with a five-second minimum.
+- **Health.** An active heartbeat expires after 30 seconds. When sleeping longer than the active interval, the worker records its planned sleep plus 30 seconds in PostgreSQL and uses the same window for /health. A crash during a full two-minute sleep can take 150 seconds to register as stale. SIGTERM interrupts sleep and clears that process's heartbeat on a clean exit.
+- **Provider limits.** Each scan pass covers at most 500 blocks and eight log requests. For an endpoint with a ten-block range limit, set LOG_RANGE_BLOCKS to 10. A pass then covers up to 80 blocks. All pages must succeed and the final block hash must still match before the checkpoint advances. Startup after a long gap can require many passes.
+
+### RPC budget
+
+An [isolated Anvil test](../engine/test/polling.test.ts) counted JSON-RPC methods through an HTTP proxy over a quiet gap of 60 blocks. It measured seven methods with one log page and twelve with six ten-block pages. That includes three provider checks, the chain head, the previous checkpoint, log pages and a final block-hash check.
+
+| Example cadence | Calls per quiet pass | Estimated methods per day |
+| --- | --- | --- |
+| 3 seconds, one page | 7 | 201,600 |
+| 60 seconds, one page | 7 | 10,080 |
+| 120 seconds, one page | 7 | 5,040 |
+| 120 seconds, six pages | 12 | 8,640 |
+
+These estimates assume one healthy endpoint, a moving chain, no relevant events, a single pass per poll and negligible cycle time. Each additional configured endpoint adds three probes per pass. New activity, retries, delayed confirmations, catch-up, browser reads and transaction preparation add traffic. Check provider-specific method weights and quotas before estimating costs. A provider may bill log scans differently from block reads.
+
+### Sponsorship response
+
+GET `/v1/status?owner=0x…` returns a boolean `sponsored` for the supplied owner. The service uses the same allowlist as the worker. A nonzero address qualifies on an unrestricted local instance. Missing or zero owners receive false and invalid addresses return HTTP 400. The response omits the allowlist. Membership can still be tested one address at a time, so limit requests at the gateway.
+
+A true result indicates eligibility under the configured policy only. The rule must also authorize this executor or permit open execution. Check worker availability, gas and the vault balance separately. An open permission can be executed independently even if this operator does not sponsor its owner. Status and health requests use recorded state without making extra chain calls.
 
 ## Guarded testnet stack
 

@@ -1,6 +1,6 @@
 # Relayloom
 
-Schedule token payments with a signed spending limit. Owners authorize a recipient list, amounts, cadence, balance condition and execution window. Each on-chain execution consumes one due slot. A PostgreSQL worker coordinates submission and reconciles receipts.
+Plan recurring USDC payments in the browser or test signed payment rules on a disposable chain. The standalone planner exports a spreadsheet and calendar reminders. The separate test console uses a Solidity vault and a PostgreSQL worker to execute and reconcile authorized payments.
 
 ![Relayloom console showing real seeded Anvil authorizations, spending limits and scheduled execution slots](portfolio-assets/overview-1440.png)
 
@@ -8,7 +8,18 @@ Schedule token payments with a signed spending limit. Owners authorize a recipie
 
 **Test infrastructure.** dUSD is freely mintable and has no backing. The reference scheduler is centrally operated. A grant with a zero executor lets anyone pay gas to execute the exact authorized operation. No testnet service or external audit is claimed.
 
-## Start the full stack
+## Build the standalone planner
+
+The [planner](src/Planner.tsx) needs only static hosting. It calculates projections locally without a wallet, RPC, database or transaction. Add 1–16 recipients, choose up to 52 payment dates and review which batches fit your budget. Download the CSV or import the covered dates into your calendar.
+
+```bash
+npm ci
+VITE_LANDING_ROOT=true VITE_PLANNER_ONLY=true npm run build
+```
+
+Serve `dist/` over HTTPS. Configure the host to serve `about.html` at `/` and `index.html` at `/console`, preserving the requested URL. The first flag changes navigation. The second selects the planner and excludes the wallet console and deployment manifest from the build. [Interface and examples](docs/design.md)
+
+## Start the local test console
 
 Use a non-root account on macOS or Linux with Node 22.23.2, npm 10, Bash, curl, Git symlinks and PostgreSQL 16–18 server tools. Confirm that pg_config, initdb and pg_ctl belong to the same installation. First use requires internet access to install the pinned packages and Solidity compiler.
 
@@ -61,6 +72,7 @@ Run these commands without a launcher already occupying the default ports.
 ```bash
 npm run lint
 npm run build
+npx tsx --test tooling/plan.test.ts
 npm run contracts
 npm run check -w sdk
 npm run typecheck -w engine
@@ -71,11 +83,11 @@ npx playwright install chromium
 npm run local -- --test
 ```
 
-The local campaign passed 16 Forge tests, three SDK unit tests, a separate SDK integration, 15 backend tests and 19 browser tests. Forge measured 24/24 Loom branches. Both historical testnet forks passed the contract suite. A local benchmark of 25 distinct payments measured median preparation at 12.25 ms with immediate mining. Polling, transaction inclusion and remote finality are separate costs. [Contract test methodology](docs/contracts-tests.md) and [worker evidence](docs/engine-tests.md) describe scope.
+Local checks passed 10 planner tests, 16 Forge tests, three SDK unit tests, a separate SDK integration, 22 backend tests and 24 browser tests. Forge measured 24/24 Loom branches. Both historical testnet forks passed the contract suite. A local benchmark of 25 distinct payments measured median preparation at 12.25 ms with immediate mining. Polling, transaction inclusion and remote finality are separate costs. [Contract test methodology](docs/contracts-tests.md) and [worker evidence](docs/engine-tests.md) describe scope.
 
 ## Deployment and recovery
 
-Base Sepolia and Arbitrum Sepolia require separate manifests, operator configuration and dedicated testnet funds. Follow [contract deployment](docs/deploy.md) and [the runbook](docs/operations.md). The unconfigured web bundle requires a reviewed deployment.json. Native services and Prometheus rules were tested locally. The container definition was validated without a running Docker deployment.
+The test console requires a reviewed `deployment.json`. Base Sepolia and Arbitrum Sepolia need separate manifests, operator configuration and dedicated testnet funds. Before signing a designated rule, the console checks that the operator sponsors your wallet. Permissionless execution lets anyone submit a due payment at their own gas expense. Follow [contract deployment](docs/deploy.md) and [the runbook](docs/operations.md). Native services and Prometheus rules were tested locally. The container definition was validated without a running Docker deployment.
 
 A stalled scheduler cannot revoke authorizations. If activation fails after signing, reopen the composer in the same tab to retry that nonce or invalidate it. If already registered, revoke the grant on-chain. See [contract findings](docs/contracts-findings.md) and [engine and browser findings](docs/engine-findings.md). This software does not support arbitrary calldata, real funds or guaranteed timing.
 

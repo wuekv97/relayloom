@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import pg, { type PoolClient } from "pg";
 import type { Address, Hash, Hex } from "viem";
+import type { Polling } from "./polling.js";
 import type { Job, Status } from "./types.js";
 
 export interface Occurrence {
@@ -27,6 +28,7 @@ export interface Intent extends Occurrence {
 const schema = `
 create table if not exists cursors(scope text primary key, height bigint not null, hash text not null);
 create table if not exists workers(scope text, instance uuid primary key, seen timestamptz not null);
+alter table workers add column if not exists valid_until timestamptz;
 create table if not exists jobs(
   scope text, id text, slot bigint, primary key(scope,id,slot),
   owner text not null, state text not null, attempts int not null default 0,
@@ -36,6 +38,7 @@ create table if not exists jobs(
 );
 create index if not exists eligible on jobs(scope,retry_at,slot)
   where state in ('scheduled','retry','waiting','simulating');
+create index if not exists confirming on jobs(scope,height) where state='confirmed';
 create index if not exists recent on jobs(scope,updated desc);
 create index if not exists owner_history on jobs(scope,lower(owner),updated desc);
 create table if not exists transitions(
@@ -141,15 +144,49 @@ export class Store {
   async migrate() {
     await this.transaction(async (tx) => {
       await tx.query("select pg_advisory_xact_lock(16357912)");
-      await tx.query(schema);
+      // Skip DDL entirely once the migration has committed. Replacing triggers
+      // on every replica startup can deadlock with a live worker or status read.
+      await tx.query("create table if not exists relayloom_migrations(version int primary key)");
+      const migration = await tx.query(
+        "insert into relayloom_migrations values(2) on conflict do nothing",
+      );
+      if (migration.rowCount) await tx.query(schema);
     });
   }
-  async heartbeat() {
+  async heartbeat(windowMs = 30000) {
     await this.pool.query(
-      `insert into workers values($1,$2,now())
-      on conflict(instance) do update set seen=now()`,
-      [this.scope, this.instance],
+      `insert into workers(scope,instance,seen,valid_until)
+         values($1,$2,now(),now()+$3*interval '1 millisecond')
+       on conflict(instance) do update set seen=excluded.seen,valid_until=excluded.valid_until`,
+      [this.scope, this.instance, windowMs],
     );
+  }
+
+  async offline() {
+    await this.pool.query("delete from workers where scope=$1 and instance=$2", [
+      this.scope,
+      this.instance,
+    ]);
+  }
+
+  /** Chain time controls the lease. A local clock ahead of the tip can only
+   * shorten the wake-up delay. PostgreSQL time controls retries and leases. */
+  async nextPoll(tip: number, { activeMs, idleMs }: Polling) {
+    if (activeMs === idleMs) return activeMs;
+    const wake = await this.pool.query<{ busy: boolean; delay: number | null }>(
+      `
+      select exists(select from outbox where scope=$1)
+          or exists(select from jobs where scope=$1 and state='confirmed') as busy,
+        min(greatest(
+          slot::float8*1000 - greatest($2::float8,extract(epoch from now())*1000) - $3::float8,
+          extract(epoch from retry_at-now())*1000
+        ))::float8 as delay
+      from jobs
+      where scope=$1 and state in ('scheduled','retry','waiting','simulating')`,
+      [this.scope, tip * 1000, 2 * activeMs],
+    );
+    const { busy, delay } = wake.rows[0]!;
+    return busy ? activeMs : Math.max(activeMs, Math.min(idleMs, Math.floor(delay ?? idleMs)));
   }
 
   async lease(now: number): Promise<Lease | undefined> {
@@ -301,7 +338,7 @@ export class Store {
           )))::int pending,
         count(*) filter(where state='dead')::int dead,
         coalesce(sum(greatest(0,attempts-1)),0)::int retries,round(avg(prepare_ms))::int "latencyMs",
-        (select count(*)::int from workers where scope=$1 and seen>now()-interval '30 seconds') workers
+        (select count(*)::int from workers where scope=$1 and coalesce(valid_until,seen+interval '30 seconds')>now()) workers
       from jobs where scope=$1`,
       [this.scope],
     );

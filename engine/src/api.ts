@@ -1,6 +1,6 @@
 import { createServer } from "node:http";
 import { createClient } from "redis";
-import { isAddress } from "viem";
+import { type Address, isAddress, isAddressEqual, zeroAddress } from "viem";
 import type { Providers } from "./rpc.js";
 import type { Store } from "./store.js";
 import type { Status } from "./types.js";
@@ -18,7 +18,7 @@ export function metrics(status: Status) {
       });
   }
   gauge("indexed_block", "Last block covered by the scanner.", status.head);
-  gauge("workers", "Worker heartbeats received in the last 30 seconds.", status.workers);
+  gauge("workers", "Workers within their expected heartbeat window.", status.workers);
   gauge("queued_jobs", "Scheduled, waiting, simulating and retrying jobs.", status.queued);
   gauge("pending_jobs", "Signed, submitted and reconciling jobs.", status.pending);
   gauge("dead_jobs", "Jobs requiring operator intervention.", status.dead);
@@ -41,7 +41,12 @@ export function metrics(status: Status) {
   return `${samples.join("\n")}\n`;
 }
 
-export function api(store: Store, rpc: Providers, progress: { head: number; tick: number }) {
+export function api(
+  store: Store,
+  rpc: Providers,
+  progress: { head: number; tick: number; heartbeatMs?: number },
+  owners: readonly Address[] = [],
+) {
   const cache = process.env.REDIS_URL
     ? createClient({
         url: process.env.REDIS_URL,
@@ -71,7 +76,8 @@ export function api(store: Store, rpc: Providers, progress: { head: number; tick
       if (owner !== null && !isAddress(owner)) return error(400, "Invalid owner");
       if (!["/health", "/metrics", "/v1/status"].includes(url.pathname))
         return error(404, "Unknown resource");
-      const healthy = progress.tick > Date.now() - 30000 && rpc.providers.some((p) => p.ok);
+      const healthy =
+        progress.tick > Date.now() - (progress.heartbeatMs ?? 30000) && rpc.providers.some((p) => p.ok);
       if (url.pathname === "/health") {
         if (!healthy) return error(503, "Worker behind or provider unavailable");
         await store.pool.query("select 1");
@@ -91,6 +97,10 @@ export function api(store: Store, rpc: Providers, progress: { head: number; tick
       const status: Status = {
         chainId,
         executor,
+        sponsored:
+          owner !== null &&
+          owner !== zeroAddress &&
+          (owners.length ? owners.some((address) => isAddressEqual(address, owner)) : chainId === 31338),
         head: progress.head,
         providers: rpc.providers,
         ...(await store.status(progress.head, owner ?? undefined)),

@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Manual } from "./Manual";
 import { Mixer } from "./Mixer";
+import { consolePath, plannerOnly } from "./routes";
 import { defaults, simulate, type Transport, weeks } from "./Schedule";
 import { Sequencer } from "./Sequencer";
 
@@ -63,6 +64,15 @@ function About() {
   const [settings, setSettings] = useState(defaults);
   const transport = useTransport();
   const sequence = simulate(settings);
+  const target = plannerOnly
+    ? consolePath +
+      "#amount=" +
+      settings.amount +
+      "&cap=" +
+      settings.cap +
+      "&minimum=" +
+      settings.minimum
+    : consolePath;
   const update = (patch: Partial<typeof settings>) => setSettings((s) => ({ ...s, ...patch }));
 
   return (
@@ -72,8 +82,8 @@ function About() {
         <nav>
           <a href="#simulator">Mixer</a>
           <a href="#faq">Manual</a>
-          <a href="/" className="launch">
-            Console <ArrowUpRight />
+          <a href={target} className="launch">
+            {plannerOnly ? "Planner" : "Console"} <ArrowUpRight />
           </a>
         </nav>
       </header>
@@ -82,16 +92,18 @@ function About() {
           <div className="intro">
             <h1>
               Recurring <br />
-              token <br />
-              payments<span>.</span>
+              {plannerOnly ? "payment" : "token"} <br />
+              {plannerOnly ? "planner" : "payments"}
+              <span>.</span>
             </h1>
             <p>
-              Pay up to 16 wallets on a schedule. Set a spending cap and sign once. You can cancel at any
-              time.
+              {plannerOnly
+                ? "Plan USDC payments for up to 16 recipients. Check your totals and export the dates to your calendar."
+                : "Pay up to 16 wallets on a schedule. Set a spending cap and sign once. You can cancel at any time."}
             </p>
             <div className="actions">
-              <a href="/" className="primary">
-                Launch console <ArrowUpRight />
+              <a href={target} className="primary">
+                {plannerOnly ? "Open planner" : "Launch console"} <ArrowUpRight />
               </a>
               <a href="#simulator">
                 Try a schedule <ArrowDown />
@@ -116,8 +128,8 @@ function About() {
             <a href="#top" aria-label="Back to top" title="Back to top">
               <ArrowUp />
             </a>
-            <a href="/" className="primary">
-              Open console <ArrowUpRight />
+            <a href={target} className="primary">
+              {plannerOnly ? "Open planner" : "Open console"} <ArrowUpRight />
             </a>
           </div>
         </div>

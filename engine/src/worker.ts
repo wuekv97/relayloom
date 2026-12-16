@@ -23,6 +23,7 @@ export interface Policy {
   maxFee: bigint;
   maxGas: bigint;
   replaceSeconds: number;
+  balancePollSeconds?: number;
 }
 
 export const backoff = (attempt: number) => Math.min(60, 2 ** attempt);
@@ -118,7 +119,12 @@ export class Worker {
           expired: "Validity period ended",
           revoked: "Owner revoked",
         };
-        await this.db.release(item, eligible, detail[eligible], eligible === "waiting" ? 5 : 2);
+        await this.db.release(
+          item,
+          eligible,
+          detail[eligible],
+          eligible === "waiting" ? (this.policy.balancePollSeconds ?? 5) : 2,
+        );
         return;
       }
       const signed = await this.db.reserve(item, () => this.rpc.run((c) => this.sign(c, item)), start);

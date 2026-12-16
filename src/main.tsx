@@ -1,5 +1,3 @@
-import "@fontsource-variable/geist";
-import "@fontsource/ibm-plex-mono/latin-400.css";
 import "./style.css";
 import { loomAbi } from "@relayloom/sdk";
 import {
@@ -18,14 +16,15 @@ import {
   Zap,
 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { createRoot } from "react-dom/client";
+import type { Root } from "react-dom/client";
 import { encodeFunctionData, zeroAddress } from "viem";
 import type { Job } from "../engine/src/types";
 import { Composer, type Money, Scope, Transfer } from "./Actions";
 import { ConsoleNav, type Page } from "./ConsoleNav";
 import { cadence, description, type Rule, type Source, source, timestamp, total } from "./console";
-import { decimal, Modal, message, short, useData, useWallet } from "./network";
+import { decimal, Modal, short, useData, usePolling, useWallet } from "./network";
 import { Balance, Metrics } from "./Overview";
+import { Entry, ExecutionSupport, sponsorship } from "./Pilot";
 import { Developers, Infra, VaultDetails } from "./Tools";
 import { Fingerprint, SignerLine, WalletPanel } from "./Wallet";
 
@@ -77,10 +76,13 @@ function App({ s }: { s: Source }) {
     () => setRevision((x) => x + 1),
     () => setModal((current) => (current ? "Wallet" : undefined)),
   );
+  const connected = !!w.address;
+  const poll = usePolling(s.net.demo, connected);
   const owner = w.address ?? (s.net.demo ? s.d.owner : zeroAddress);
-  const { data: m, refresh, failure } = useData(() => s.load(owner), owner, 4200, revision);
-  const telemetry = useData(() => s.observe(owner), owner, 2800);
+  const { data: m, refresh, failure } = useData(() => s.load(owner), owner, poll(4200, 15000), revision);
+  const telemetry = useData(() => s.observe(owner), owner, poll(2800, 10000), revision);
   const health = telemetry.failure ? undefined : telemetry.data;
+  const eligible = sponsorship(health);
   const jobs = health?.jobs ?? [];
 
   const active = m?.rules.filter((r) => r.status === "Active") ?? [];
@@ -138,7 +140,34 @@ function App({ s }: { s: Source }) {
       <ChevronRight />
     </button>
   );
-  const connected = !!w.address;
+  const wallet = (
+    <>
+      {w.interruption && <p role="alert">{w.interruption}</p>}
+      <WalletPanel
+        s={s}
+        w={w}
+        m={failure ? undefined : m}
+        gasInterval={poll(6000, 20000)}
+        close={() => setModal(undefined)}
+      />
+    </>
+  );
+  if (!connected && !s.net.demo)
+    return (
+      <>
+        <Entry
+          pilot={s}
+          connect={() => open("Wallet")}
+          interruption={modal ? undefined : w.interruption}
+        />
+        {modal === "Wallet" && (
+          <Modal title="Connect wallet" close={() => setModal(undefined)}>
+            {wallet}
+            {w.status}
+          </Modal>
+        )}
+      </>
+    );
   return (
     <div className="shell">
       <ConsoleNav page={page} go={go} open={open} m={m} disabled={!!modal}>
@@ -207,6 +236,9 @@ function App({ s }: { s: Source }) {
         )}
         {m && (
           <>
+            {!s.net.demo && (overview || page === "Vault") && eligible !== true && (
+              <ExecutionSupport eligible={eligible} />
+            )}
             {(overview || page === "Vault") && (
               <Balance m={m} open={open} inspect={open} connected={connected} />
             )}
@@ -399,14 +431,11 @@ function App({ s }: { s: Source }) {
           busy={!!w.pending}
         >
           {modal === "Wallet" ? (
-            <>
-              {w.interruption && <p role="alert">{w.interruption}</p>}
-              <WalletPanel s={s} w={w} m={failure ? undefined : m} close={() => setModal(undefined)} />
-            </>
+            wallet
           ) : typeof modal === "string" ? (
             m &&
             (modal === "New automation" ? (
-              <Composer key={owner} s={s} m={m} w={w} />
+              <Composer key={owner} s={s} m={m} w={w} eligible={eligible} />
             ) : (
               <Transfer action={modal} s={s} m={m} w={w} />
             ))
@@ -419,9 +448,18 @@ function App({ s }: { s: Source }) {
               <Scope p={detail.p} />
               <p className="hash">{detail.id}</p>
               <p>
-                Spent {decimal(detail.spent)} of {decimal(detail.p.limit)} dUSD.{" "}
-                {detail.managed ? "" : "External executor required."}
+                Spent {decimal(detail.spent)} of {decimal(detail.p.limit)} dUSD.
               </p>
+              {detail.p.executor !== zeroAddress &&
+              detail.p.executor.toLowerCase() !== s.d.executor.toLowerCase() ? (
+                <p>External executor required.</p>
+              ) : !s.net.demo && ["Active", "Waiting"].includes(detail.status) ? (
+                <ExecutionSupport
+                  eligible={eligible}
+                  open={detail.p.executor === zeroAddress}
+                  existing
+                />
+              ) : null}
               {detail.status === "Waiting" && (
                 <p>Vault balance is below the transfer amount or minimum balance.</p>
               )}
@@ -500,10 +538,15 @@ function App({ s }: { s: Source }) {
     </div>
   );
 }
-const root = createRoot(document.getElementById("root")!);
-fetch("/deployment.json", { cache: "no-store" })
-  .then((r) => r.json())
-  .then((d) => root.render(<App s={source(d)} />))
-  .catch((e) =>
-    root.render(<main>Deployment unavailable. Run the deployment script and reload. {message(e)}</main>),
-  );
+export function mountConsole(root: Root) {
+  return fetch("/deployment.json", { cache: "no-store", signal: AbortSignal.timeout(8000) })
+    .then((r) => {
+      if (!r.ok) throw Error("Missing deployment");
+      return r.json();
+    })
+    .then((d) => root.render(<App s={source(d)} />))
+    .catch(() => {
+      document.title = "Console offline · Relayloom";
+      root.render(<Entry />);
+    });
+}

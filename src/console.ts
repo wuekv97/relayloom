@@ -1,5 +1,5 @@
 import { type Deployment, loomAbi, type Permission, tokenAbi } from "@relayloom/sdk";
-import { type Address, zeroAddress } from "viem";
+import { type Address, isAddress, zeroAddress } from "viem";
 import type { Status } from "../engine/src/types";
 import { network } from "./network";
 
@@ -53,6 +53,15 @@ export function timestamp(t: bigint | number, full = false) {
 }
 export function source(d: Deployment) {
   const net = network(d.chainId, 31338, Number(import.meta.env.VITE_ANVIL_PORT ?? 8546), d.rpc);
+  if (
+    ![d.token, d.loom, d.executor].every((v) => isAddress(v) && v !== zeroAddress) ||
+    !Number.isSafeInteger(d.fromBlock) ||
+    d.fromBlock < 0 ||
+    (d.chainId === 31338
+      ? !net.demo || !isAddress(d.owner) || d.owner === zeroAddress
+      : new URL(d.rpc).protocol !== "https:")
+  )
+    throw Error("Invalid deployment");
   const { client } = net;
   const api = import.meta.env.VITE_ENGINE_URL ?? (net.demo ? "http://127.0.0.1:8787" : "");
   async function load(owner: Address) {
@@ -99,14 +108,16 @@ export function source(d: Deployment) {
           next,
           spent,
           status,
-          managed: p.executor === zeroAddress || d.executor.toLowerCase() === p.executor.toLowerCase(),
         };
       }),
     );
     return { owner, created, balance, wallet, rules, now, blockNumber };
   }
   async function observe(owner: Address) {
-    const res = await fetch(api + "/v1/status?owner=" + owner, { signal: AbortSignal.timeout(4500) });
+    const res = await fetch(api + "/v1/status?owner=" + owner, {
+      cache: "no-store",
+      signal: AbortSignal.timeout(4500),
+    });
     if (!res.ok) throw Error("Worker data unavailable");
     const result: Status = await res.json();
     if (result.chainId !== d.chainId || result.executor.toLowerCase() !== d.executor.toLowerCase())

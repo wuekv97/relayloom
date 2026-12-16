@@ -14,6 +14,7 @@ import type { ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
 import { description, type Rule, type Snapshot } from "./console";
 import { Modal, short } from "./network";
+import { homePath } from "./routes";
 
 export const nav = {
   Overview: LayoutGrid,
@@ -179,7 +180,7 @@ export function ConsoleNav({
   return (
     <header className="mast">
       <div className="rail">
-        <a className="brand" href="/about.html" title="Product overview and simulator">
+        <a className="brand" href={homePath} title="Product overview and simulator">
           <img alt="" src="/mark.svg" />
           Relayloom
         </a>

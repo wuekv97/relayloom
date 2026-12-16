@@ -1,6 +1,7 @@
 import { useRef } from "react";
 import { DisplayNumber } from "./DisplayNumber";
-import { payment, type Sequence, type Transport, weeks } from "./Schedule";
+import { plannerOnly } from "./routes";
+import { payment, type Sequence, type Transport, unit, weeks } from "./Schedule";
 import "./sequencer.css";
 
 const ticks = Array.from({ length: 39 }, (_, i) => i - 19);
@@ -29,7 +30,7 @@ function Dial({ amount, setAmount }: { amount: number; setAmount: (value: number
       <input
         type="range"
         aria-label="Amount dial"
-        aria-valuetext={amount + " dUSD per week"}
+        aria-valuetext={amount + " " + unit + " per week"}
         title="Drag to change the weekly payment"
         {...payment}
         value={amount}
@@ -109,7 +110,7 @@ export function Sequencer({
               </div>
               <div className="numerals">
                 <DisplayNumber value={amount.toFixed(2)} />
-                <span>dUSD</span>
+                <span>{unit}</span>
               </div>
               <div className="lcd-bottom">
                 <span>
@@ -121,8 +122,11 @@ export function Sequencer({
               </div>
             </div>
             <span className="sr-only" aria-live={playing ? "off" : "polite"}>
-              Week {week}. {week <= paid ? amount + " dUSD paid." : "No payment."} Balance {remaining}{" "}
-              dUSD.
+              Week {week}.{" "}
+              {week <= paid
+                ? amount + " " + unit + (plannerOnly ? " planned." : " paid.")
+                : "No payment."}{" "}
+              Balance {remaining} {unit}.
             </span>
           </div>
           <Dial amount={amount} setAmount={setAmount} />
@@ -133,7 +137,7 @@ export function Sequencer({
                 type="button"
                 className="pad"
                 aria-label={`Inspect week ${w}`}
-                title={`Week ${w} · ${w <= paid ? amount + " dUSD" : "No payment"}`}
+                title={`Week ${w} · ${w <= paid ? amount + " " + unit : "No payment"}`}
                 aria-pressed={week === w}
                 data-enabled={w <= paid}
                 onClick={() => choose(w)}

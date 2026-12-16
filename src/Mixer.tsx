@@ -1,6 +1,7 @@
 import { Download, Pause, Play, RotateCcw } from "lucide-react";
 import type { CSSProperties } from "react";
 import { DisplayNumber } from "./DisplayNumber";
+import { plannerOnly } from "./routes";
 import {
   defaults,
   opening,
@@ -9,6 +10,7 @@ import {
   type Settings,
   scheduleCsv,
   type Transport,
+  unit,
 } from "./Schedule";
 import "./mixer.css";
 
@@ -52,7 +54,7 @@ function Fader({
             value={value}
             aria-orientation="vertical"
             aria-label={name}
-            aria-valuetext={format(value) + " dUSD"}
+            aria-valuetext={format(value) + " " + unit}
             onChange={(event) => onSet(event.target.valueAsNumber)}
             onKeyDown={(e) => {
               if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
@@ -75,16 +77,19 @@ function Scope({ sequence, transport }: { sequence: Sequence; transport: Transpo
     <div className="scope">
       <div className="estimate" aria-live="polite" aria-atomic="true">
         <div className="scope-row">
-          <span>Total paid</span>
+          <span>{plannerOnly ? "Total planned" : "Total paid"}</span>
           <span>{paid} of 8 payments</span>
         </div>
         <div className="scope-row amounts">
           <strong>
             <span className="sr-only">{format(total)}</span>
-            <DisplayNumber value={format(total)} /> dUSD
+            <DisplayNumber value={format(total)} /> {unit}
           </strong>
           <div className="remaining">
-            Remaining balance <b>{format(balance)} dUSD</b>
+            Remaining balance{" "}
+            <b>
+              {format(balance)} {unit}
+            </b>
           </div>
         </div>
         <span className="sr-only">{reason}</span>
@@ -95,7 +100,7 @@ function Scope({ sequence, transport }: { sequence: Sequence; transport: Transpo
             type="button"
             key={item.week}
             aria-pressed={week === item.week}
-            aria-label={`W${item.week}, ${item.sent} sent, balance ${item.balance} dUSD`}
+            aria-label={`W${item.week}, ${item.sent} ${plannerOnly ? "planned" : "sent"}, balance ${item.balance} ${unit}`}
             onClick={() => choose(item.week)}
             data-paid={item.sent > 0}
           >
@@ -110,7 +115,8 @@ function Scope({ sequence, transport }: { sequence: Sequence; transport: Transpo
       </section>
       <div className="scope-row scrub">
         <span>
-          W{week} · {focus.sent ? `${format(focus.sent)} paid` : "On hold"}
+          W{week} ·{" "}
+          {focus.sent ? `${format(focus.sent)} ${plannerOnly ? "planned" : "paid"}` : "On hold"}
         </span>
         <span>Bal {format(focus.balance)}</span>
       </div>
@@ -147,7 +153,7 @@ export function Mixer({
         </div>
         <div className="channels">
           <div className="mix-head">
-            Levels <span>dUSD</span>
+            Levels <span>{unit}</span>
           </div>
           <div className="strips">
             {channels.map((c) => (
@@ -162,7 +168,10 @@ export function Mixer({
         </div>
         <div className="monitor">
           <div className="mix-head">
-            8-week preview <span>Start {format(opening)} dUSD</span>
+            8-week preview{" "}
+            <span>
+              Start {format(opening)} {unit}
+            </span>
           </div>
           <Scope sequence={sequence} transport={transport} />
           <div className="command-strip">

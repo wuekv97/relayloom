@@ -37,6 +37,8 @@ export interface Status {
   chainId: number;
   head: number;
   executor: Address;
+  /** Whether the requested owner is within the configured gas sponsorship policy. */
+  sponsored: boolean;
   workers: number;
   queued: number;
   pending: number;

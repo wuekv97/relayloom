@@ -8,13 +8,15 @@ interface Scan {
   manifest: Deployment;
   depth: number;
   owners: Address[];
+  logRange?: number;
 }
 
 /**
  * Read a bounded canonical range before taking database locks. Commit with a checkpoint
  * compare-and-swap so overlapping scanners cannot roll back a faster replica.
  */
-export async function scan({ chain, store, manifest: d, depth, owners }: Scan) {
+export async function scan({ chain, store, manifest: d, depth, owners, logRange = 500 }: Scan) {
+  if (!Number.isInteger(logRange) || logRange < 1 || logRange > 500) throw Error("Invalid log range");
   const cursor = (
     await store.pool.query<{ height: string; hash: Hash }>(
       "select height,hash from cursors where scope=$1",
@@ -30,9 +32,22 @@ export async function scan({ chain, store, manifest: d, depth, owners }: Scan) {
   const fromBlock = cursor && !rewind ? BigInt(cursor.height) + 1n : BigInt(d.fromBlock);
   if (fromBlock > head.number)
     return { head: Number(head.number), time: Number(head.timestamp), behind: false, rewind };
-  const toBlock = fromBlock + 499n < head.number ? fromBlock + 499n : head.number;
+  // Limit a catch-up pass to 500 blocks and eight log requests. Commit
+  // the checkpoint only after all pages and the final hash check succeed.
+  const ceiling = fromBlock + BigInt(Math.min(500, logRange * 8)) - 1n;
+  const toBlock = ceiling < head.number ? ceiling : head.number;
   const checkpoint = toBlock === head.number ? head : await chain.getBlock({ blockNumber: toBlock });
-  const logs = decodeEvents(d.loom, await chain.getLogs({ address: d.loom, fromBlock, toBlock }));
+  const logs: ReturnType<typeof decodeEvents> = [];
+  const stride = BigInt(logRange);
+  for (let start = fromBlock; start <= toBlock; start += stride) {
+    const end = start + stride - 1n;
+    const page = await chain.getLogs({
+      address: d.loom,
+      fromBlock: start,
+      toBlock: end < toBlock ? end : toBlock,
+    });
+    logs.push(...decodeEvents(d.loom, page));
+  }
   const changed = new Map<Hash, Address>();
   const paid: { id: Hash; slot: number; owner: Address; hash: Hash; gas: bigint; height: number }[] = [];
   for (const log of logs) {
