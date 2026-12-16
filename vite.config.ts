@@ -4,6 +4,7 @@ export default defineConfig({
   plugins: [react()],
   build: {
     rolldownOptions: {
+      input: { console: "index.html", about: "about.html" },
       output: {
         codeSplitting: {
           groups: [{ name: "react", test: /node_modules\/(react|react-dom|scheduler)\// }],
