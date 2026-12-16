@@ -1,0 +1,61 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test } from "@playwright/test";
+
+const pages = ["Overview", "Automations", "Vault", "Executions", "Infrastructure", "Developers"];
+const viewports = [
+  [1440, 900],
+  [1920, 1080],
+  [1280, 800],
+  [390, 844],
+];
+for (const [width, height] of viewports) {
+  test("Dashboard, wallet and page layouts at " + width, async ({ page }) => {
+    const errors: string[] = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    await page.setViewportSize({ width, height });
+    const start = Date.now();
+    await page.goto("/");
+    await expect(page.locator("footer")).toBeVisible();
+    console.log("Navigation until first contract render (ms)", Date.now() - start);
+    await page.getByRole("button", { name: "Connect wallet" }).click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("dialog")).toBeVisible({ timeout: 2000 });
+    await page.getByRole("button", { name: "Use demo wallet" }).click();
+    await expect(page.locator("footer")).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    const issues: string[] = [];
+    for (const name of pages) {
+      await page.getByRole("navigation").getByRole("button", { name, exact: true }).click();
+      await expect(
+        page.getByRole("navigation").getByRole("button", { name, exact: true }),
+      ).toHaveAttribute("aria-current", "page");
+      await expect(page.locator("footer")).toBeVisible();
+      await page.mouse.move(0, 0);
+      const extra = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+      expect.soft(extra, name + " horizontal overflow").toBeLessThanOrEqual(0);
+      if (process.env.CAPTURE === "1" && (name === "Overview" || width === 1440 || width === 390))
+        await page.screenshot({ path: "portfolio-assets/" + name.toLowerCase() + "-" + width + ".png" });
+      if (width === 1440 || width === 390) {
+        const axe = await new AxeBuilder({ page })
+          .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
+          .analyze();
+        for (const v of axe.violations)
+          issues.push([name, v.id, v.nodes[0].html, v.nodes[0].failureSummary].join(" "));
+      }
+    }
+    expect(issues).toEqual([]);
+    expect(errors).toEqual([]);
+  });
+}
+test("RPC failure is visible and retry restores the application", async ({ page }) => {
+  const endpoint = "**:" + (process.env.VITE_ANVIL_PORT ?? "8546") + "/**";
+  await page.route(endpoint, (route) => route.abort());
+  await page.goto("/");
+  await expect(page.getByRole("alert").first()).toBeVisible();
+  await page.unroute(endpoint);
+  await page.getByRole("button", { name: "Retry" }).first().click();
+  await expect(page.locator("footer")).toBeVisible();
+});

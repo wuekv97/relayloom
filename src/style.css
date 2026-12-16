@@ -700,3 +700,29 @@ pre {
     margin-top: 5px;
   }
 }
+@media (max-width: 610px) {
+  nav {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 3px;
+    padding-bottom: 7px;
+  }
+  nav button,
+  nav button:nth-child(5) {
+    font-size: 13px;
+    width: 100%;
+    margin: 0;
+    min-width: 0;
+    padding: 0 4px;
+    justify-content: center;
+    height: 36px;
+  }
+  nav button svg {
+    display: none;
+  }
+}
+@media (min-width: 1001px) {
+  .rule:not(.head) {
+    padding-block: 13px;
+  }
+}

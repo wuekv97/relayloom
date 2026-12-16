@@ -1,1 +1,23 @@
-{"formatter":{"indentStyle":"space","lineWidth":105},"linter":{"rules":{"preset":"recommended","a11y":{"useButtonType":"off"},"style":{"noNonNullAssertion":"off"}}},"files":{"includes":["src/**","engine/src/**","engine/test/**","sdk/src/**","sdk/test/**","!!sdk/src/abi.ts","tests/**","tooling/**","*.ts"]}}
+{
+  "formatter": { "indentStyle": "space", "lineWidth": 105 },
+  "linter": {
+    "rules": {
+      "preset": "recommended",
+      "a11y": { "useButtonType": "off" },
+      "style": { "noNonNullAssertion": "off" }
+    }
+  },
+  "files": {
+    "includes": [
+      "src/**",
+      "engine/src/**",
+      "engine/test/**",
+      "sdk/src/**",
+      "sdk/test/**",
+      "!!sdk/src/abi.ts",
+      "tests/**",
+      "tooling/**",
+      "*.ts"
+    ]
+  }
+}

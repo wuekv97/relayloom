@@ -144,7 +144,10 @@ function App({ s }: { s: Source }) {
         </nav>
         <div className="railfoot">
           <button onClick={() => go("Infrastructure")}>
-            <Radio /> {health?.workers ? health.workers + " worker online" : "Check workers"}
+            <Radio />{" "}
+            {health?.workers
+              ? health.workers + (health.workers === 1 ? " worker online" : " workers online")
+              : "Check workers"}
           </button>
           <small>CHAIN ID · {s.d.chainId}</small>
         </div>
@@ -213,8 +216,8 @@ function App({ s }: { s: Source }) {
                     {(
                       [
                         [Workflow, "Active rules", active.length],
-                        [Layers, "Queued jobs", health?.queued],
-                        [CircleCheck, "Finalized", health ? final.length : undefined],
+                        [Layers, "Network queue", health?.queued],
+                        [CircleCheck, "Recent finalized", health ? final.length : undefined],
                         [Wallet, "Vault balance", decimal(m.balance)],
                       ] as const
                     ).map(([Icon, k, v]) => (
