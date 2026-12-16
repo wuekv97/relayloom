@@ -54,10 +54,18 @@ jobs:
           ' lcov.info
           "$RUNNER_TEMP/analysis/bin/slither" . --exclude-dependencies --fail-high
           forge build
+      - name: Historical Base and Arbitrum Sepolia forks
+        if: github.event_name == 'workflow_dispatch'
+        working-directory: contracts
+        run: |
+          forge test --fork-url https://sepolia.base.org --fork-block-number 72287768
+          forge test --fork-url https://sepolia-rollup.arbitrum.io/rpc --fork-block-number 338019201
       - name: Check generated bindings, formatting, types and bundles
         run: |
           node scripts/abi.mjs
           git diff --exit-code sdk/src/abi.ts
+          node tooling/notices.mjs
+          git diff --exit-code public/THIRD_PARTY.txt
           npm run lint
           npm run build
           npm run check

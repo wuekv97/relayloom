@@ -55,7 +55,7 @@ npx playwright install chromium
 npm run local -- --test
 ```
 
-On Linux the browser may also require system libraries. CI uses `playwright install --with-deps chromium`. The last command starts the stack, runs browser workflows and closes the stack automatically. Stop any previous launcher first. The SDK and engine integration tests use their own ephemeral services. For coverage and online historical forks see [contract test evidence](contracts-tests.md). The [CI definition](../.github/workflows/ci.yml) also scans dependencies and history, runs Slither, checks ABI drift and packs unsigned artifacts. Hosted CI requires a future authorized repository.
+On Linux the browser may also require system libraries. CI uses `playwright install --with-deps chromium`. The last command starts the stack, builds a separate production console with a temporary manifest, runs browser workflows via Vite preview and closes the stack automatically. Stop any previous launcher first. The SDK and engine integration tests use their own ephemeral services. For coverage and online historical forks see [contract test evidence](contracts-tests.md). The [CI definition](../.github/workflows/ci.yml) also scans dependencies and history, runs Slither, checks ABI drift and packs unsigned artifacts. Hosted CI requires a future authorized repository.
 
 ## Troubleshooting
 

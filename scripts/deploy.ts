@@ -1,29 +1,30 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import {
-  type Hex,
-  type Address,
+  type Deployment,
+  loomAbi,
+  type Permission,
+  permissionId,
+  tokenAbi,
+  typedPermission,
+} from "@relayloom/sdk";
+import {
   type Account,
-  type Hash,
+  type Address,
   createPublicClient,
   createWalletClient,
   defineChain,
+  type Hash,
+  type Hex,
   http,
   isAddress,
   zeroAddress,
 } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
-import { baseSepolia, arbitrumSepolia } from "viem/chains";
-import {
-  type Deployment,
-  type Permission,
-  loomAbi,
-  tokenAbi,
-  permissionId,
-  typedPermission,
-} from "@relayloom/sdk";
+import { arbitrumSepolia, baseSepolia } from "viem/chains";
 
 const localPort = Number(process.env.RELAYLOOM_RPC_PORT ?? 8546);
-if (!Number.isSafeInteger(localPort) || localPort < 1024 || localPort > 65535) throw new Error("Invalid local port");
+if (!Number.isSafeInteger(localPort) || localPort < 1024 || localPort > 65535)
+  throw new Error("Invalid local port");
 const local = defineChain({
   id: 31338,
   name: "Anvil",

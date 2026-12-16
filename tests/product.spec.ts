@@ -46,6 +46,18 @@ for (const [width, height] of viewports) {
           issues.push([name, v.id, v.nodes[0].html, v.nodes[0].failureSummary].join(" "));
       }
     }
+    await page.getByRole("button", { name: "New automation", exact: true }).click();
+    const modal = page.getByRole("dialog");
+    await expect(modal).toBeVisible();
+    expect(await modal.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(1);
+    const dialogAudit = await new AxeBuilder({ page })
+      .include("dialog")
+      .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
+      .analyze();
+    for (const v of dialogAudit.violations)
+      issues.push([v.id, v.nodes[0].html, v.nodes[0].failureSummary].join(" "));
+    await page.keyboard.press("Escape");
+    await expect(modal).toHaveCount(0);
     expect(issues).toEqual([]);
     expect(errors).toEqual([]);
   });

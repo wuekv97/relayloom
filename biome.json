@@ -17,7 +17,8 @@
       "!!sdk/src/abi.ts",
       "tests/**",
       "tooling/**",
-      "*.ts"
+      "*.ts",
+      "scripts/**"
     ]
   }
 }

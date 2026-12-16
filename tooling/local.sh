@@ -107,7 +107,12 @@ tsx scripts/deploy.ts
 node engine/dist/main.js &
 worker_pid=$!
 ready "$worker_pid" "$VITE_ENGINE_URL/health"
-vite --host "$BIND" --port "$ui_port" --strictPort &
+if [[ ${1:-} == --test ]]; then
+  vite build --outDir "$root/web"
+  vite preview --outDir "$root/web" --host "$BIND" --port "$ui_port" --strictPort &
+else
+  vite --host "$BIND" --port "$ui_port" --strictPort &
+fi
 web_pid=$!
 ready "$web_pid" "$ui"
 echo "Relayloom is ready at $ui (disposable Anvil and PostgreSQL)"
