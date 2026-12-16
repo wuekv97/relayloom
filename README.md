@@ -1,0 +1,80 @@
+# Relayloom
+
+Schedule token payments with a signed spending limit. Owners authorize a recipient list, amounts, cadence, balance condition and execution window. Each on-chain execution consumes one due slot. A PostgreSQL worker coordinates submission and reconciles receipts.
+
+![Relayloom console showing real seeded Anvil authorizations, spending limits and scheduled execution slots](portfolio-assets/overview-1440.png)
+
+[Watch the local demo](portfolio-assets/demo.mp4) · [SDK reference](sdk/README.md) · [Authorization schema](docs/authorization.md) · [Execution state machine](docs/engine.md) · [Threat model](docs/threat-model.md)
+
+**Test infrastructure.** dUSD is freely mintable and has no backing. The reference scheduler is centrally operated. A grant with a zero executor lets anyone pay gas to execute the exact authorized operation. No testnet service or external audit is claimed.
+
+## Start the full stack
+
+Use a non-root account on macOS or Linux with Node 22.23.2, npm 10, Bash, curl, Git symlinks and PostgreSQL 16–18 server tools. Confirm that pg_config, initdb and pg_ctl belong to the same installation. First use requires internet access to install the pinned packages and Solidity compiler.
+
+```bash
+npm ci
+npm run local
+```
+
+Visit [the console](http://127.0.0.1:5174). The launcher creates an isolated socket-only database and a disposable Anvil chain, deploys and seeds the vault, runs the operator and starts Vite. Choose **Connect wallet** and **Use demo wallet**. The account already has a funded vault. Ctrl+C stops the stack and removes the temporary database. [Local setup](docs/local.md) covers alternate ports and recovery.
+
+1. Open Vault and deposit 500 dUSD. The wallet approves the amount and sends the deposit.
+2. Choose New automation. For a local-only example, enter recipient `0x0000000000000000000000000000000000001234`, amount 125, interval 3,600 seconds, total limit 750 and delay 15 seconds. Review the EIP-712 scope and sign.
+3. Inspect the receipt and state transitions under Executions. Revoke the grant from Automations. Executions ordered before revocation remain effective.
+4. To try other strategies, configure a batch of up to 16 recipients, one scheduled transfer or a payment conditional on the vault's pre-transfer balance. Deposits are shared and never reserved per rule.
+
+## System design
+
+```mermaid
+flowchart LR
+  Wallet -->|typed permission| Loom[Solidity vault]
+  Loom -->|logs| Indexer
+  Indexer -->|canonical checkpoint| PG[(PostgreSQL)]
+  PG -->|lease| Worker
+  Worker -->|persist signed intent| PG
+  Worker -->|simulate and submit| RPC[RPC pool]
+  RPC --> Loom
+  PG --> API[Status and metrics]
+  API --> Console
+  API --> Prometheus
+```
+
+| Surface | Responsibility |
+| --- | --- |
+| [Loom](contracts/src/Loom.sol) | Owner-scoped balances, EIP-712 and ERC-1271 activation, cumulative budgets, fixed ERC-20 transfers, nonce invalidation, atomic distribution and revocation |
+| [TypeScript SDK](sdk/README.md) | Deployment discovery, typed permission construction, simulation, signing, wallet transactions, decoding and error handling |
+| [Node engine](docs/engine.md) | Log indexing, durable leases, outbox, EIP-1559 replacement, retry, provider health, signer coordination, confirmation depth and reorg replay |
+| [React console](src/main.tsx) | Independent contract reads and worker telemetry, wallet actions, per-rule history, failed jobs, provider latency and developer reference |
+| [Operator infrastructure](docs/operations.md) | PostgreSQL, optional Redis metrics cache, replicas, restricted HTTP surface and Prometheus alerts |
+
+Backend attempts can repeat. The contract checks the expected slot, preventing a second successful payment for that slot on the canonical chain. A dedicated signer holds one outstanding nonce at a time. This limits throughput and a stuck transaction can stall work. [Read the operational assumptions](docs/threat-model.md) before testing.
+
+## Reproduce checks
+
+Run these commands without a launcher already occupying the default ports.
+
+```bash
+npm run lint
+npm run build
+npm run contracts
+npm run check -w sdk
+npm run typecheck -w engine
+npm test -w sdk
+npm run integration -w sdk
+npm test -w engine
+npx playwright install chromium
+npm run local -- --test
+```
+
+The local campaign passed 16 Forge tests, three SDK unit tests, a separate SDK integration, 15 backend tests and nine browser tests. Forge measured 24/24 Loom branches. Both historical testnet forks passed the contract suite. A local benchmark of 25 distinct payments measured median preparation at 12.25 ms with immediate mining. Polling, transaction inclusion and remote finality are separate costs. [Contract test methodology](docs/contracts-tests.md) and [worker evidence](docs/engine-tests.md) describe scope.
+
+## Deployment and recovery
+
+Base Sepolia and Arbitrum Sepolia require separate manifests, operator configuration and dedicated testnet funds. Follow [contract deployment](docs/deploy.md) and [the runbook](docs/operations.md). The unconfigured web bundle requires a reviewed deployment.json. Native services and Prometheus rules were tested locally. The container definition was validated without a running Docker deployment.
+
+A stalled scheduler cannot revoke authorizations. If activation fails after signing, reopen the composer in the same tab to retry that nonce or invalidate it. If already registered, revoke the grant on-chain. See [contract findings](docs/contracts-findings.md) and [engine and browser findings](docs/engine-findings.md). This software does not support arbitrary calldata, real funds or guaranteed timing.
+
+[Design and capture](docs/design.md) · [Architecture graphic](portfolio-assets/architecture.png) · [Contract graphic](portfolio-assets/contracts.png) · [Case study](portfolio-assets/case-study.md) · [Portfolio copy](portfolio-assets/copy.md) · [CI](.github/workflows/ci.yml) · [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md) · [Changes](CHANGELOG.md)
+
+Original work uses [MIT](LICENSE). Preserve the [dependency notices](docs/licensing.md) when distributing the application.
