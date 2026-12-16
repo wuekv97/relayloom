@@ -122,11 +122,11 @@ export function Scope({ p }: { p: Permission }) {
       </div>
       <div>
         <dt>Starts · UTC</dt>
-        <dd>{timestamp(p.start)}</dd>
+        <dd>{timestamp(p.start, true)}</dd>
       </div>
       <div>
         <dt>Expires · UTC</dt>
-        <dd>{timestamp(p.end)}</dd>
+        <dd>{timestamp(p.end, true)}</dd>
       </div>
       <div>
         <dt>Executor</dt>
@@ -135,6 +135,14 @@ export function Scope({ p }: { p: Permission }) {
       <div>
         <dt>Token</dt>
         <dd className="hash">{p.token}</dd>
+      </div>
+      <div>
+        <dt>Owner</dt>
+        <dd className="hash">{p.owner}</dd>
+      </div>
+      <div>
+        <dt>Nonce</dt>
+        <dd className="hash">{String(p.nonce)}</dd>
       </div>
     </dl>
   );

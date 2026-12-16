@@ -114,7 +114,9 @@ function App({ s }: { s: Source }) {
         <small>{timestamp(j.slot)} UTC</small>
       </span>
       <span>{j.hash ? short(j.hash) : "Awaiting submission"}</span>
-      <span>{j.attempts} attempts</span>
+      <span>
+        {j.hash && !j.attempts ? "External" : j.attempts + (j.attempts === 1 ? " attempt" : " attempts")}
+      </span>
       {badge(j.state)}
       <ChevronRight />
     </button>
@@ -314,6 +316,12 @@ function App({ s }: { s: Source }) {
                     )}
                   </div>
                   <section className="table">
+                    <div className="job head">
+                      <span>Rule · slot</span>
+                      <span>Transaction</span>
+                      <span>Worker attempts</span>
+                      <span>State</span>
+                    </div>
                     {(overview ? jobs.filter((j) => j.hash || j.error).slice(0, 4) : jobs).map(
                       transaction,
                     )}

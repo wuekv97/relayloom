@@ -125,9 +125,10 @@ export function useWallet(net: Network, refresh: () => void) {
   }
   async function send(to: Address, data: Hex, label: string) {
     const wallet = signer();
-    if ((await wallet.getChainId()) !== chain.id)
+    if ((await wallet.getChainId()) !== chain.id || (await client.getChainId()) !== chain.id)
       throw Error("Switch your wallet to " + chain.name + ".");
     const request = { account: wallet.account.address, to, data };
+    setHash(undefined);
     setPending("Simulating " + label + "…");
     await client.call(request);
     const gas = await client.estimateGas(request);
@@ -135,10 +136,20 @@ export function useWallet(net: Network, refresh: () => void) {
     const tx = await wallet.sendTransaction({ ...request, gas: (gas * 12n) / 10n + 50000n });
     setHash(tx);
     setPending("Pending " + label + " · " + short(tx));
-    const receipt = await client.waitForTransactionReceipt({ hash: tx, timeout: 90000 });
+    let superseded = false;
+    const receipt = await client.waitForTransactionReceipt({
+      hash: tx,
+      timeout: 90000,
+      onReplaced({ reason, transactionReceipt }) {
+        if (reason !== "repriced") superseded = true;
+        setHash(transactionReceipt.transactionHash);
+      },
+    });
+    if (superseded)
+      throw Error("Transaction cancelled or replaced. Check the winning receipt before retrying.");
     if (receipt.status !== "success")
       throw Error("Transaction reverted. Refresh balances and check limits.");
-    return tx;
+    return receipt.transactionHash;
   }
   async function run(action: () => Promise<unknown>) {
     clear();

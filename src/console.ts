@@ -26,7 +26,7 @@ export function cadence(seconds: bigint) {
       return "Every " + (seconds === unit ? name : String(seconds / unit) + " " + name + "s");
   }
 }
-export function timestamp(t: bigint | number) {
+export function timestamp(t: bigint | number, full = false) {
   if (!t) return "—";
   const date = new Date(Number(t) * 1000);
   return Number.isNaN(date.valueOf())
@@ -34,6 +34,7 @@ export function timestamp(t: bigint | number) {
     : date.toLocaleString("en-GB", {
         timeZone: "UTC",
         day: "2-digit",
+        year: full ? "numeric" : undefined,
         month: "short",
         hour: "2-digit",
         minute: "2-digit",

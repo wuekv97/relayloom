@@ -726,3 +726,15 @@ pre {
     padding-block: 13px;
   }
 }
+.job.head {
+  font-family: inherit;
+}
+nav button[aria-current] {
+  background: #34353b;
+  box-shadow: inset 3px 0 var(--accent);
+}
+@media (max-width: 790px) {
+  .job.head {
+    display: none;
+  }
+}
