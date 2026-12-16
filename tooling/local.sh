@@ -42,6 +42,9 @@ fi
 root=$(mktemp -d /tmp/relayloom-demo.XXXXXXXX)
 export PGHOST="$root" RELAYLOOM_DB_DIR="$root"
 changed=0
+web_pid=
+worker_pid=
+anvil_pid=
 cleanup() {
   trap - EXIT INT TERM
   set +e

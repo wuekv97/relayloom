@@ -1,0 +1,15 @@
+# Vault and SDK review register
+
+Internal review with Slither 0.11.6, Foundry 1.7.1 and a local viem client. No independent audit is implied. See [authorization](authorization.md), [testing evidence](contracts-tests.md) and [operator review](engine-findings.md).
+
+| ID | Severity | Component and evidence | Impact | Resolution and verification |
+|---|---|---|---|---|
+| RL-C01 | Low | Loom digest constant originally shadowed the private OpenZeppelin EIP712 constant. Slither shadowing-state. | Confusing review of permission and domain hashes. | Renamed to PERMISSION_TYPE_HASH. Slither clean for shadowing. Local signatures and both historical fork suites pass. |
+| RL-C02 | Informational | Slither flagged implicit initialization of the local amount accumulator. Solidity initializes local uint256 to zero. | Reviewer ambiguity. No observed accounting discrepancy. | Assign zero explicitly. Slither warning resolved. Cap fuzz and SDK multi-recipient tests pass. |
+| RL-C03 | Low | Two Slither timestamp findings in activate and execute. The schedule and expiry explicitly use block time. | Block production, ordering or sequencer delays can shift eligibility or miss a narrow window. | Accepted scheduling dependency. Documented inclusive bounds, non-accumulating windows and late-call tests. Avoid short high-stakes windows. |
+| RL-C04 | Informational | Slither reports seven pragma ranges across OpenZeppelin and Loom. | Possible drift with another build process. | Accepted dependency declarations. Both local sources require 0.8.30 and Foundry pins exactly that compiler. |
+| RL-C05 | Low | ERC-1271 signature validity is sampled at activation. A registered permission remains after wallet signer rotation. | Revoking wallet keys alone leaves a valid schedule. | Explicitly revoke each id. The contract-wallet test verifies activation and the replay test covers terminal revocation. Residual operational risk. |
+| RL-C06 | Low | Direct token transfers have no vault owner metadata. Loom has no sweep authority. | Donations are stranded. | Documented approval and deposit flow, with no administrator recovery backdoor. Open limitation. |
+| RL-C07 | Low | A successful replacement receipt can belong to a cancellation or a different transaction. | A client could advance a dependent operation incorrectly. | SDK checks viem replacement reason and accepts only fee repricing. Receipt checks covered by real-Anvil integration and targeted client tests. |
+
+To reproduce static checks, activate an isolated Python environment containing slither-analyzer 0.11.6 and export the repository's node_modules/.bin on PATH. Run `cd contracts && slither . --exclude-dependencies --fail-high`. The last run analyzed 28 contracts with 102 detectors. Remaining results correspond to RL-C03 and RL-C04. No critical or high issue remains known from this review. Aderyn was unavailable. The reviewed scope excludes token upgrades, the wallet's signature implementation, hosting, L2 consensus, the user's operating system and private-key custody.
