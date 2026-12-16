@@ -1,0 +1,455 @@
+/* All of the controls use the faceplate's coordinate system, including the
+   light falloff, relief and contact shadows. The entire device stays live. */
+:where(.instrument) {
+  margin: 0;
+  container-type: inline-size;
+  aspect-ratio: 100 / 65;
+  width: 100%;
+  position: relative;
+  isolation: isolate;
+  --resin: url("data:image/svg+xml,%3Csvg viewBox='0 0 165 165' width='165' height='165' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='t'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.76' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Cpath fill='%23787878' filter='url(%23t)' opacity='.16' d='M0 0h165v165H0z'/%3E%3C/svg%3E");
+}
+.hardware,
+.faceplate {
+  position: absolute;
+  inset: 0;
+  border-radius: 4cqw;
+}
+.hardware {
+  transform: perspective(220cqw) rotateZ(-7deg) rotateX(12deg) rotateY(-7deg);
+  background: linear-gradient(90deg, #818078, #b6b5ad 2%, #9f9e97 6%, #878783 92%, #726f66 98%, #9d9a8f);
+  box-shadow:
+    0 0.11cqw 0.15cqw #fff9 inset,
+    0 0.22cqw 0.3cqw #665f575e,
+    0.4cqw 1cqw 1cqw -0.55cqw #261f17bb,
+    1.3cqw 2.5cqw 2.8cqw -0.9cqw #352c2294,
+    3cqw 6cqw 6cqw -2cqw #473a2d4d,
+    4cqw 9cqw 10cqw -3cqw #51443133;
+}
+.hardware::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 1.4cqw;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #adaaa0, #e1e0d9 2%, #b5b4ac 7%, #bab9b0 94%, #a4a39c 98%, #8d8c84);
+  box-shadow:
+    0 0.2cqw 0.13cqw #39382f,
+    0 0.38cqw 0.15cqw #e3e1d3;
+}
+.faceplate {
+  inset: 0 0.04cqw 2.7cqw -0.38cqw;
+  background:
+    var(--resin), linear-gradient(132deg, #f6f5f0, #e6e5df 38%, #e0dfd9 69%, #d1d0ca 96%, #c6c5bd);
+  box-shadow:
+    inset 0.2cqw 0.28cqw 0.3cqw #fff,
+    inset -0.25cqw -0.2cqw 0.35cqw #6f6e655c,
+    inset 0 0 0 0.09cqw #28261633,
+    0 0.14cqw 0.12cqw #78766c90;
+  color: #272623;
+}
+.silk {
+  position: absolute;
+  top: 4cqw;
+  left: 6cqw;
+  right: 6cqw;
+  height: 4cqw;
+  display: flex;
+  gap: 0.85cqw;
+  align-items: center;
+  font-size: 3.85cqw;
+  font-weight: 680;
+  letter-spacing: -0.07em;
+}
+.silk img {
+  width: 4.7cqw;
+}
+.silk span {
+  font-size: 2.9cqw;
+  letter-spacing: -0.065em;
+  font-weight: 610;
+}
+.vent {
+  width: 32cqw;
+  height: 4.12cqw;
+  margin: auto;
+  background:
+    radial-gradient(
+      circle at 50% 49%,
+      #282923 0 0.38cqw,
+      #585650 0.41cqw,
+      #929187 0.51cqw,
+      transparent 0.56cqw
+    )
+    0 0 / 2cqw 2cqw,
+    radial-gradient(circle at 50% 59%, #fffff8 0 0.52cqw, transparent 0.64cqw) 0 0 / 2cqw 2cqw;
+}
+.glass {
+  position: absolute;
+  left: 6cqw;
+  top: 12cqw;
+  width: 55cqw;
+  height: 29cqw;
+  border-radius: 2.4cqw;
+  padding: 1.55cqw;
+  background: linear-gradient(165deg, #262621, #0e0e0d 62%, #252420);
+  box-shadow:
+    0 0 0 0.2cqw #181914,
+    0 0 0 0.38cqw #77766f,
+    0 0.32cqw 0.22cqw 0.4cqw #fff,
+    0.15cqw 0.2cqw 0.12cqw #ffffff80 inset,
+    0 0 0 0.28cqw #0004 inset;
+}
+.glass::after {
+  content: "";
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background:
+    linear-gradient(
+      121deg,
+      #fff1,
+      transparent 11%,
+      #fff1 34%,
+      #ffffff04 34.15%,
+      transparent 67%,
+      #ffffff05 85%,
+      transparent 91%
+    ),
+    linear-gradient(178deg, #ffffff13, #ffffff03 46%, transparent 48%);
+}
+.display {
+  height: 100%;
+  background:
+    radial-gradient(#18191555 18%, transparent 30%) 0 0 / 0.7cqw 0.7cqw,
+    linear-gradient(175deg, #151612, #20211b 54%, #181916);
+  border-radius: 1.1cqw;
+  box-shadow:
+    0 0.09cqw 0.19cqw #ffffff29,
+    inset 0 0.4cqw 1cqw #000d,
+    inset 0 0 0 0.2cqw #070707;
+  color: #ffb257;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 2cqw 2.4cqw;
+  font: 2.35cqw / 1 var(--mono);
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  text-shadow: 0 0 0.8cqw #ff962680;
+}
+.lcd-top,
+.lcd-bottom,
+.numerals,
+.meter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.lcd-bottom {
+  border-top: 0.14cqw solid #f59c3e60;
+  padding-top: 1.42cqw;
+}
+.meter {
+  gap: 0.65cqw;
+}
+.meter i {
+  width: 2.2cqw;
+  height: 1.35cqw;
+  position: relative;
+  background: #57412a;
+}
+.meter [data-on="true"] {
+  background: #f89c3b;
+  box-shadow: 0 0 1cqw #ff781f5c;
+}
+.meter [data-pointer="true"]::after {
+  content: "";
+  position: absolute;
+  top: calc(100% + 0.53cqw);
+  inset-inline: 0;
+  height: 0.32cqw;
+  background: #ffdd98;
+}
+.numerals {
+  text-transform: none;
+  align-items: flex-end;
+  color: #ffc16c;
+  gap: 1.5cqw;
+  font-size: 3.3cqw;
+}
+.numerals svg {
+  width: 33cqw;
+  height: 10.4cqw;
+  filter: drop-shadow(0 0 0.55cqw #f6861a92);
+}
+.numerals span {
+  margin-bottom: 1.2cqw;
+}
+.dial {
+  width: 30cqw;
+  height: 30cqw;
+  position: absolute;
+  right: 5.7cqw;
+  top: 11cqw;
+}
+.dial > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.dial-label {
+  font-size: 1.87cqw;
+  font-weight: 650;
+  letter-spacing: 0.045em;
+  text-transform: uppercase;
+  position: absolute;
+  bottom: -1.43cqw;
+  left: 0;
+  right: 0;
+  text-align: center;
+}
+.dial-label::before,
+.dial-label::after {
+  position: absolute;
+  font-size: 2.55cqw;
+  line-height: 1;
+}
+.dial-label::before {
+  content: "−";
+  left: 4cqw;
+}
+.dial-label::after {
+  content: "+";
+  right: 4cqw;
+}
+.dial input {
+  appearance: none;
+  position: absolute;
+  inset: 6%;
+  width: 88%;
+  height: 88%;
+  margin: 0;
+  touch-action: none;
+  opacity: 0;
+  border-radius: 100%;
+  cursor: grab;
+}
+.dial input:active {
+  cursor: grabbing;
+}
+.dial:has(input:focus-visible) .knurl,
+.pad:focus-visible {
+  outline: 0.45cqw solid #bc350a;
+  outline-offset: 0.62cqw;
+}
+.knurl,
+.dial-face {
+  position: absolute;
+  border-radius: 100%;
+}
+.knurl {
+  inset: 12%;
+  background: repeating-conic-gradient(from 2deg, #111 0deg, #73736e 1deg, #1d1d19 2deg, #0b0b09 3.6deg);
+  box-shadow:
+    0 0 0 0.34cqw #1d1d1b,
+    0 0 0 0.68cqw #1d1d1b66,
+    0 0.19cqw 0.19cqw 0.65cqw #fff,
+    0.7cqw 1.2cqw 1.4cqw 0.23cqw #2b261bb3,
+    2.2cqw 3.1cqw 2.4cqw -0.6cqw #34291e52;
+}
+.knurl::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(120deg, #fff6, transparent 35%, #0007 70%, #0002);
+}
+.dial-face {
+  inset: -1.46cqw 0.79cqw 2.42cqw 0.22cqw;
+  background: var(--resin), linear-gradient(125deg, #5b5b54 0%, #3c3d38 38%, #282825 88%);
+  box-shadow:
+    0 0 0 0.23cqw #141512,
+    inset 0.18cqw 0.24cqw 0.26cqw 0.07cqw #ffffff59,
+    inset -0.22cqw -0.27cqw 0.25cqw 0.04cqw #0007,
+    0 0.17cqw 0.29cqw 0.1cqw #0007;
+}
+.dial-face i {
+  position: absolute;
+  inset: 0;
+  transition: transform 90ms ease-out;
+}
+.dial-face i::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: calc(50% - 0.62cqw);
+  width: 1.24cqw;
+  height: 5.6cqw;
+  background: linear-gradient(90deg, #e7400f, #ff6227 30%, #ff4f15);
+  box-shadow:
+    0 0 0 0.15cqw #272621,
+    0 0 1cqw #ff550044;
+  border-radius: 0.11cqw;
+}
+.keyboard {
+  background: linear-gradient(#191914, #474742);
+  position: absolute;
+  top: 46cqw;
+  height: 11.42cqw;
+  left: 5.75cqw;
+  right: 5.75cqw;
+  padding: 0.35cqw;
+  border-radius: 1.45cqw;
+  display: grid;
+  grid-template-columns: repeat(8, 1fr) 1.35fr;
+  gap: 0.53cqw;
+  box-shadow:
+    0 -0.23cqw 0.12cqw #a2a19a,
+    0 0.33cqw 0.18cqw #fff;
+}
+.pad {
+  --sides: linear-gradient(90deg, #bab9b2, #cfcdc4 8%, #adaba4 17%, #a6a59f 79%, #8d8c87 91%, #a09f98);
+  --top: linear-gradient(153deg, #fffefb, #efeee8 72%, #e4e3de);
+  --edge: #fff;
+  --shade: #a8a79f;
+  position: relative;
+  display: block;
+  background: var(--sides);
+  border-radius: 1.14cqw;
+  box-shadow:
+    0 0.36cqw 0.35cqw #111,
+    inset 0.14cqw 0 0.19cqw #fff7,
+    inset -0.14cqw -0.21cqw 0.24cqw #0004;
+  color: #353533;
+  font:
+    550 2.65cqw / 1 "Geist Variable",
+    sans-serif;
+  touch-action: manipulation;
+}
+.pad > span {
+  position: absolute;
+  inset: -0.8cqw 0.09cqw 1.41cqw -0.14cqw;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--resin), var(--top);
+  border-radius: 1.06cqw;
+  padding-top: 1.42cqw;
+  box-shadow:
+    inset 0.2cqw 0.26cqw 0.25cqw var(--edge),
+    inset -0.13cqw -0.18cqw 0.31cqw var(--shade),
+    0 0.1cqw 0.1cqw #34332b66,
+    0.3cqw 0.54cqw 0.46cqw #201d1833;
+  transition: transform 90ms ease-out;
+}
+.pad i {
+  position: absolute;
+  width: 2.53cqw;
+  height: 0.85cqw;
+  border-radius: 0.22cqw;
+  top: 1.55cqw;
+  left: calc(50% - 1.265cqw);
+  background: #4d4339;
+  box-shadow:
+    inset 0 0.11cqw 0.22cqw #040404d9,
+    0 0.14cqw 0.1cqw #fffb;
+}
+.pad[data-enabled="true"] i {
+  background: #ff5922;
+  box-shadow:
+    inset 0 0.1cqw 0.16cqw #8f2304,
+    0 0.1cqw 0.08cqw #fff,
+    0 0 0.71cqw #ff5f2575;
+}
+.pad[aria-pressed="true"] i {
+  background: #ffdf91;
+  box-shadow:
+    0 0 0.15cqw 0.18cqw #ff661c,
+    0 0 0.6cqw 0.21cqw #ff550d,
+    0 0 1.6cqw 0.56cqw #ff6a2366;
+}
+.pad:nth-child(n + 5):nth-child(-n + 8) {
+  --sides: linear-gradient(90deg, #787a74, #929189 8%, #787970 17%, #72736c 79%, #65665f 91%, #6b6d64);
+  --top: linear-gradient(153deg, #dcddd6, #c6c6bf 72%, #bfbfb9);
+  --edge: #eeeeea;
+  --shade: #787a73;
+}
+.pad.transport {
+  --sides: linear-gradient(90deg, #cd400f, #e44912 8%, #c63a0a 14%, #b7350b 82%, #9c2c07 92%, #ad3009);
+  --top: linear-gradient(158deg, #ff6730, #ff4a0b 72%, #f14209);
+  --edge: #ff9657;
+  --shade: #d44112;
+}
+.transport > span {
+  padding: 0;
+}
+.transport svg {
+  width: 4.5cqw;
+  fill: #241d19;
+}
+.pad[aria-pressed="true"] > span {
+  transform: translateY(0.89cqw);
+}
+@media (hover: hover) {
+  .pad:hover > span {
+    transform: translateY(0.46cqw);
+    filter: brightness(1.035);
+  }
+  .pad[aria-pressed="true"]:hover > span {
+    transform: translateY(1.06cqw);
+  }
+}
+.pad:active > span,
+.pad[aria-pressed="true"]:active > span {
+  transform: translateY(1.34cqw);
+}
+.bolt {
+  position: absolute;
+  width: 1.27cqw;
+  height: 1.27cqw;
+  bottom: 3.34cqw;
+  border-radius: 100%;
+  background:
+    linear-gradient(56deg, transparent 39%, #41413c 41% 55%, #fff9 61%, transparent 67%),
+    linear-gradient(120deg, #f6f6f2, #9c9b95);
+  box-shadow:
+    0 0.12cqw 0.09cqw 0.07cqw #fff,
+    0 -0.1cqw 0.07cqw 0.09cqw #77766f,
+    inset 0.08cqw -0.13cqw 0.2cqw #0004;
+}
+.bolt.left {
+  left: 2.15cqw;
+}
+.bolt.right {
+  right: 2.15cqw;
+  transform: rotate(-30deg);
+}
+@media (min-width: 776px) {
+  .hardware {
+    left: -5.5%;
+    right: 5.5%;
+  }
+}
+@container (max-width: 470px) {
+  .hardware {
+    transform: perspective(280cqw) rotateZ(-5deg) rotateX(10deg) rotateY(-5deg);
+  }
+  .display {
+    font-size: 2.86cqw;
+    letter-spacing: 0;
+  }
+  .dial-label {
+    font-size: 2.2cqw;
+    bottom: -1.73cqw;
+  }
+  .pad {
+    font-size: 3.26cqw;
+  }
+  .numerals svg {
+    height: 9.55cqw;
+  }
+  .numerals span {
+    font-size: 3.64cqw;
+  }
+}

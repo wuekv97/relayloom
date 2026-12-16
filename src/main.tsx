@@ -135,236 +135,242 @@ function App({ s }: { s: Source }) {
   const connected = !!w.address;
   return (
     <div className="shell">
-      <ConsoleNav page={page} go={go} open={open} m={m} health={health} disabled={!!modal} />
-      <div className="body">
-        <header className="bar">
-          <h1>{page}</h1>
-          <div className="actions">
+      <ConsoleNav page={page} go={go} open={open} m={m} disabled={!!modal}>
+        <div className="actions">
+          <button
+            className={"chain" + (failure ? " offline" : "")}
+            onClick={() => go("Infrastructure")}
+            title={"Network details · chain " + s.d.chainId}
+          >
+            <i />
+            {s.net.chain.name}
+          </button>
+          <button className="wallet" onClick={() => open("Wallet")}>
+            {w.address ? <span className="identicon" /> : <Wallet />}
+            {w.address ? short(w.address) : "Connect wallet"}
+          </button>
+        </div>
+      </ConsoleNav>
+      <main>
+        <h1 className="sr">{page}</h1>
+        {!overview && (
+          <div className="row title">
+            <div>
+              <h2>
+                {page === "Executions"
+                  ? "Execution history"
+                  : page === "Automations"
+                    ? "Signed permissions"
+                    : page === "Vault"
+                      ? "Token management"
+                      : page === "Infrastructure"
+                        ? "Operator telemetry"
+                        : "Developer resources"}
+              </h2>
+              {page === "Executions" && <p>Latest 100 indexed jobs · UTC</p>}
+            </div>
             <button
-              className={"chain" + (failure ? " offline" : "")}
-              onClick={() => go("Infrastructure")}
-              title={"Network details · chain " + s.d.chainId}
+              className="cta"
+              onClick={() => open(m && !m.created ? "Create vault" : "New automation")}
             >
-              <i />
-              {s.net.chain.name}
-            </button>
-            <button className="wallet" onClick={() => open("Wallet")}>
-              {w.address ? <span className="identicon" /> : <Wallet />}
-              {w.address ? short(w.address) : "Connect wallet"}
+              <Plus />
+              {m && !m.created ? "Create vault" : "New automation"}
             </button>
           </div>
-        </header>
-        <main>
-          {!overview && (
-            <div className="row title">
-              <div>
-                <h2>
-                  {page === "Executions"
-                    ? "Execution history"
-                    : page === "Automations"
-                      ? "Signed permissions"
-                      : page === "Vault"
-                        ? "Token management"
-                        : page === "Infrastructure"
-                          ? "Operator telemetry"
-                          : "Developer resources"}
-                </h2>
-                {page === "Executions" && <p>Latest 100 indexed jobs · UTC</p>}
-              </div>
-              <button
-                className="cta"
-                onClick={() => open(m && !m.created ? "Create vault" : "New automation")}
-              >
-                <Plus />
-                {m && !m.created ? "Create vault" : "New automation"}
-              </button>
-            </div>
-          )}
-          {failure && (
-            <p role="alert">
-              Contract read failed. {failure} <button onClick={refresh}>Retry</button>
-            </p>
-          )}
-          {telemetry.failure && (
-            <p role="alert">
-              Engine unavailable. Execution status is unknown.{" "}
-              <button onClick={telemetry.refresh}>Retry</button>
-            </p>
-          )}
-          {!m && !failure && (
-            <p role="status" className="loading">
-              Reading vault and permissions…
-            </p>
-          )}
-          {m && (
-            <>
-              {(overview || page === "Vault") && <Balance m={m} open={open} connected={connected} />}
-              {overview && (
-                <>
-                  <Metrics
-                    m={m}
-                    health={health}
-                    open={open}
-                    active={active}
-                    automations={() => {
-                      go("Automations");
-                      setFilter("Active");
-                    }}
-                    execution={() => {
-                      go("Executions");
-                      setFilter("finalized");
-                    }}
-                    infra={() => go("Infrastructure")}
-                  />
-                  <div className="row section queue">
-                    <h2>
-                      Automation queue <span>{rules.length}</span>
-                    </h2>
-                    <div className="actions">
-                      <button className="text" onClick={() => go("Automations")}>
-                        View all <ArrowUpRight />
-                      </button>
-                      <button
-                        className="cta"
-                        onClick={() => open(m.created ? "New automation" : "Create vault")}
-                      >
-                        <Plus />
-                        {m.created ? "New automation" : "Create vault"}
-                      </button>
-                    </div>
-                  </div>
-                </>
-              )}
-              {(page === "Automations" || page === "Executions") && (
-                <div className="row filter">
-                  <div className="command">
-                    <Search />
-                    <input
-                      type="search"
-                      aria-label={page === "Automations" ? "Search permissions" : "Search executions"}
-                      placeholder={
-                        page === "Automations"
-                          ? "Type, recipient or rule ID"
-                          : "Transaction, rule ID or error"
-                      }
-                      value={query}
-                      onChange={(e) => setQuery(e.currentTarget.value)}
-                    />
-                  </div>
-                  <label>
-                    <ListFilter />
-                    <select
-                      aria-label="Filter states"
-                      value={filter}
-                      onChange={(e) => setFilter(e.currentTarget.value)}
-                    >
-                      {(page === "Automations"
-                        ? ["All states", "Active", "Waiting", "Complete", "Revoked", "Expired"]
-                        : Array.from(new Set(["All states", "finalized", ...jobs.map((j) => j.state)]))
-                      ).map((v) => (
-                        <option key={v}>{v}</option>
-                      ))}
-                    </select>
-                  </label>
-                </div>
-              )}
-              {(overview || page === "Automations") && (
-                <section className="table">
-                  <div className="rule head">
-                    <span>Automation</span>
-                    <span>Schedule</span>
-                    <span>Spent / limit · dUSD</span>
-                    {overview ? (
-                      <button
-                        className="sort"
-                        aria-label={"Next slot · UTC sorted " + sort}
-                        onClick={() => setSort(sort === "ascending" ? "descending" : "ascending")}
-                      >
-                        Next slot · UTC {sort === "ascending" ? <ArrowDown /> : <ArrowUp />}
-                      </button>
-                    ) : (
-                      <span>Next slot · UTC</span>
-                    )}
-                    <span>Status</span>
-                  </div>
-                  {rules.map((r) => (
-                    <button key={r.id} className="rule" onClick={() => open(r)}>
-                      <Kind rule={r} />
-                      <span>
-                        {cadence(r.p.interval)}
-                        <small>{decimal(total(r.p))} dUSD</small>
-                      </span>
-                      <span className="spend">
-                        {decimal(r.spent)} <em>/ {decimal(r.p.limit)}</em>
-                        <span className="track">
-                          <span style={{ width: decimal((r.spent * 10000n) / r.p.limit, 2) + "%" }} />
-                        </span>
-                      </span>
-                      <span className="next">
-                        {["Active", "Waiting"].includes(r.status) ? timestamp(r.next) : "—"}
-                      </span>
-                      {badge(r.status)}
-                      <ChevronRight />
+        )}
+        {failure && (
+          <p role="alert">
+            Contract read failed. {failure} <button onClick={refresh}>Retry</button>
+          </p>
+        )}
+        {telemetry.failure && (
+          <p role="alert">
+            Engine unavailable. Execution status is unknown.{" "}
+            <button onClick={telemetry.refresh}>Retry</button>
+          </p>
+        )}
+        {!m && !failure && (
+          <p role="status" className="loading">
+            Reading vault and permissions…
+          </p>
+        )}
+        {m && (
+          <>
+            {(overview || page === "Vault") && (
+              <Balance m={m} open={open} inspect={open} connected={connected} />
+            )}
+            {overview && (
+              <>
+                <Metrics
+                  m={m}
+                  health={health}
+                  open={open}
+                  active={active}
+                  automations={() => {
+                    go("Automations");
+                    setFilter("Active");
+                  }}
+                  execution={() => {
+                    go("Executions");
+                    setFilter("finalized");
+                  }}
+                  infra={() => go("Infrastructure")}
+                />
+                <div className="row section queue">
+                  <h2>
+                    Automation queue <span>{rules.length}</span>
+                  </h2>
+                  <div className="actions">
+                    <button className="text" onClick={() => go("Automations")}>
+                      View all <ArrowUpRight />
                     </button>
-                  ))}
-                  {!rules.length && (
-                    <p className="empty">
-                      No matching permissions.{" "}
-                      {connected
-                        ? "Create a rule or clear your filters."
-                        : "Connect to inspect your vault."}
-                    </p>
+                    <button
+                      className="cta"
+                      onClick={() => open(m.created ? "New automation" : "Create vault")}
+                    >
+                      <Plus />
+                      {m.created ? "New automation" : "Create vault"}
+                    </button>
+                  </div>
+                </div>
+              </>
+            )}
+            {(page === "Automations" || page === "Executions") && (
+              <div className="row filter">
+                <div className="command">
+                  <Search />
+                  <input
+                    type="search"
+                    aria-label={page === "Automations" ? "Search permissions" : "Search executions"}
+                    placeholder={
+                      page === "Automations"
+                        ? "Type, recipient or rule ID"
+                        : "Transaction, rule ID or error"
+                    }
+                    value={query}
+                    onChange={(e) => setQuery(e.currentTarget.value)}
+                  />
+                </div>
+                <label>
+                  <ListFilter />
+                  <select
+                    aria-label="Filter states"
+                    value={filter}
+                    onChange={(e) => setFilter(e.currentTarget.value)}
+                  >
+                    {(page === "Automations"
+                      ? ["All states", "Active", "Waiting", "Complete", "Revoked", "Expired"]
+                      : Array.from(new Set(["All states", "finalized", ...jobs.map((j) => j.state)]))
+                    ).map((v) => (
+                      <option key={v}>{v}</option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+            )}
+            {(overview || page === "Automations") && (
+              <section className="table">
+                <div className="rule head">
+                  <span>Automation</span>
+                  <span>Schedule</span>
+                  <span>Spent / limit · dUSD</span>
+                  {overview ? (
+                    <button
+                      className="sort"
+                      aria-label={"Next slot · UTC sorted " + sort}
+                      onClick={() => setSort(sort === "ascending" ? "descending" : "ascending")}
+                    >
+                      Next slot · UTC {sort === "ascending" ? <ArrowDown /> : <ArrowUp />}
+                    </button>
+                  ) : (
+                    <span>Next slot · UTC</span>
+                  )}
+                  <span>Status</span>
+                </div>
+                {rules.map((r) => (
+                  <button key={r.id} className="rule" onClick={() => open(r)}>
+                    <Kind rule={r} />
+                    <span>
+                      {cadence(r.p.interval)}
+                      <small>{decimal(total(r.p))} dUSD</small>
+                    </span>
+                    <span className="spend">
+                      {decimal(r.spent)} <em>/ {decimal(r.p.limit)}</em>
+                      <span className="track">
+                        <span style={{ width: decimal((r.spent * 10000n) / r.p.limit, 2) + "%" }} />
+                      </span>
+                    </span>
+                    <span className="next">
+                      {["Active", "Waiting"].includes(r.status) ? timestamp(r.next) : "—"}
+                    </span>
+                    {badge(r.status)}
+                    <ChevronRight />
+                  </button>
+                ))}
+                {!rules.length && (
+                  <p className="empty">
+                    No matching permissions.{" "}
+                    {connected
+                      ? "Create a rule or clear your filters."
+                      : "Connect to inspect your vault."}
+                  </p>
+                )}
+              </section>
+            )}
+            {(overview || page === "Executions") && (
+              <>
+                {overview && (
+                  <div className="row section">
+                    <h2>Recent executions</h2>
+                    <button className="text" onClick={() => go("Executions")}>
+                      Execution explorer <ArrowUpRight />
+                    </button>
+                  </div>
+                )}
+                <section className="table">
+                  <div className="job head">
+                    <span>Rule · slot</span>
+                    <span>Transaction</span>
+                    <span>Worker attempts</span>
+                    <span>State</span>
+                  </div>
+                  {displayJobs.map(transaction)}
+                  {!displayJobs.length && (
+                    <p className="empty">{health ? "No matching jobs." : "Waiting for the indexer."}</p>
                   )}
                 </section>
-              )}
-              {(overview || page === "Executions") && (
-                <>
-                  {overview && (
-                    <div className="row section">
-                      <h2>Recent executions</h2>
-                      <button className="text" onClick={() => go("Executions")}>
-                        Execution explorer <ArrowUpRight />
-                      </button>
-                    </div>
-                  )}
-                  <section className="table">
-                    <div className="job head">
-                      <span>Rule · slot</span>
-                      <span>Transaction</span>
-                      <span>Worker attempts</span>
-                      <span>State</span>
-                    </div>
-                    {displayJobs.map(transaction)}
-                    {!displayJobs.length && (
-                      <p className="empty">
-                        {health ? "No matching jobs." : "Waiting for the indexer."}
-                      </p>
-                    )}
-                  </section>
-                </>
-              )}
-              {page === "Vault" && (
-                <VaultDetails m={m} mint={() => open("Mint")} inspect={() => go("Automations")} />
-              )}
-              {page === "Infrastructure" && (
-                <Infra
-                  m={m}
-                  s={s}
-                  health={health}
-                  refresh={() => {
-                    refresh();
-                    telemetry.refresh();
-                  }}
-                />
-              )}
-              {page === "Developers" && <Developers m={m} s={s} />}
-              <footer>
-                Block {String(m.blockNumber)} · {connected ? "Connected" : "Read only"} · {short(owner)}
-              </footer>
-            </>
-          )}
-        </main>
-      </div>
+              </>
+            )}
+            {page === "Vault" && (
+              <VaultDetails m={m} mint={() => open("Mint")} inspect={() => go("Automations")} />
+            )}
+            {page === "Infrastructure" && (
+              <Infra
+                m={m}
+                s={s}
+                health={health}
+                refresh={() => {
+                  refresh();
+                  telemetry.refresh();
+                }}
+              />
+            )}
+            {page === "Developers" && <Developers m={m} s={s} />}
+            <footer>
+              <span>
+                {s.net.chain.name} · Block {String(m.blockNumber)} ·{" "}
+                {connected ? "Connected" : "Read only"} · {short(owner)}
+              </span>
+              <button className="text" onClick={() => go("Infrastructure")}>
+                <i className={health?.workers ? "" : "offline"} />
+                {health
+                  ? health.workers + " " + (health.workers === 1 ? "worker" : "workers") + " online"
+                  : "Check workers"}
+              </button>
+            </footer>
+          </>
+        )}
+      </main>
       {modal && (
         <Modal
           title={

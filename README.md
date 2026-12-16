@@ -17,7 +17,7 @@ npm ci
 npm run local
 ```
 
-Open [the product page](http://127.0.0.1:5174/about.html) to try an eight-week payment schedule. Move the sliders to see which limit stops a transfer. This calculator runs without a wallet. Choose **Launch console** to work with the local vault or [open the console directly](http://127.0.0.1:5174).
+Open [the product page](http://127.0.0.1:5174/about.html) to try an eight-week payment schedule. Drag the dial to set a weekly amount or use the arrow keys. Press a numbered key to see the balance after that week. The sliders below adjust the same schedule. This calculator runs without a wallet. Choose **Launch console** to work with the local vault or [open the console directly](http://127.0.0.1:5174).
 
 The launcher creates an isolated socket-only database and a disposable Anvil chain, deploys and seeds the vault, runs the operator and starts Vite. Choose **Connect wallet** and **Use demo wallet**. The account already has a funded vault. Ctrl+C stops the stack and removes the temporary database. [Local setup](docs/local.md) covers alternate ports and recovery.
 
@@ -26,7 +26,7 @@ The launcher creates an isolated socket-only database and a disposable Anvil cha
 3. Search Executions by rule ID to inspect the receipt, confirmations and state transitions. Revoke the grant from Automations. Executions ordered before revocation remain effective.
 4. To try other strategies, configure a batch of up to 16 recipients, one scheduled transfer or a payment conditional on the vault's pre-transfer balance. Deposits are shared and never reserved per rule.
 
-Use **Command–K** or **Control–K** to find a page, recipient or rule. The overview links each metric to the corresponding permissions, operator telemetry or indexed executions. On phones, use the bottom bar to switch views.
+On the console’s overview, select a numbered key to see the corresponding payment rule, next slot and remaining budget. Select the display to inspect its history. Use **Command–K** or **Control–K** to find a page, recipient or rule. The overview links each metric to the corresponding permissions, operator telemetry or indexed executions. On phones, use the bottom bar to switch views.
 
 ## System design
 
@@ -71,7 +71,7 @@ npx playwright install chromium
 npm run local -- --test
 ```
 
-The local campaign passed 16 Forge tests, three SDK unit tests, a separate SDK integration, 15 backend tests and 13 browser tests. Forge measured 24/24 Loom branches. Both historical testnet forks passed the contract suite. A local benchmark of 25 distinct payments measured median preparation at 12.25 ms with immediate mining. Polling, transaction inclusion and remote finality are separate costs. [Contract test methodology](docs/contracts-tests.md) and [worker evidence](docs/engine-tests.md) describe scope.
+The local campaign passed 16 Forge tests, three SDK unit tests, a separate SDK integration, 15 backend tests and 15 browser tests. Forge measured 24/24 Loom branches. Both historical testnet forks passed the contract suite. A local benchmark of 25 distinct payments measured median preparation at 12.25 ms with immediate mining. Polling, transaction inclusion and remote finality are separate costs. [Contract test methodology](docs/contracts-tests.md) and [worker evidence](docs/engine-tests.md) describe scope.
 
 ## Deployment and recovery
 

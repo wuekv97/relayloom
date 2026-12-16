@@ -98,3 +98,24 @@ test("Workspace commands inspect rules, navigate and filter indexed attempts", a
   await page.getByLabel("Filter states").selectOption("finalized");
   await expect(page.locator("button.job").first()).toContainText("finalized");
 });
+
+test("The rule bank switches permissions and opens the selected rule in read-only mode", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const keys = page.locator("button.channel");
+  await expect(keys.first()).toHaveAttribute("aria-pressed", "true");
+  await keys.nth(1).click();
+  await expect(keys.first()).toHaveAttribute("aria-pressed", "false");
+  await expect(keys.nth(1)).toHaveAttribute("aria-pressed", "true");
+  const display = page.locator("button.monitor");
+  await expect(display).toContainText("CH 02");
+  const id = (await keys.nth(1).getAttribute("title"))!.split(" · ").at(-1)!;
+  await display.click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("Permission details");
+  await expect(dialog).toContainText(id);
+  await page.keyboard.press("Escape");
+  await expect(display).toBeFocused();
+  await expect(page.getByRole("button", { name: "Connect wallet" })).toBeVisible();
+});

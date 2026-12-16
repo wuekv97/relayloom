@@ -2,18 +2,16 @@ import {
   Activity,
   ArrowUpRight,
   Check,
-  ChevronRight,
   CodeXml,
   Copy,
   LayoutGrid,
-  Network,
   Search,
   Server,
   Vault,
   Workflow,
 } from "lucide-react";
+import type { ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
-import type { Status } from "../engine/src/types";
 import { description, type Rule, type Snapshot } from "./console";
 import { Modal, short } from "./network";
 
@@ -140,14 +138,14 @@ export function ConsoleNav({
   page,
   go,
   m,
-  health,
+  children,
   open,
   disabled,
 }: {
   page: Page;
   go: (page: Page) => void;
   m?: Snapshot;
-  health?: Status;
+  children: ReactNode;
   open: (r: Rule) => void;
   disabled: boolean;
 }) {
@@ -179,53 +177,25 @@ export function ConsoleNav({
     );
   }
   return (
-    <aside>
-      <div className="brand-row">
+    <header className="mast">
+      <div className="rail">
         <a className="brand" href="/about.html" title="Product overview and simulator">
           <img alt="" src="/mark.svg" />
           Relayloom
         </a>
+        <nav aria-label="Workspace">{pages.map(item)}</nav>
         <button
           className="search"
           aria-label="Search workspace"
           aria-keyshortcuts="Control+k Meta+k"
+          title="Search (⌘ K)"
           onClick={() => setSearch(true)}
         >
           <Search />
-          <span>Search</span>
-          <kbd />
         </button>
-      </div>
-      <nav aria-label="Workspace">
-        <div>
-          <h2>Workspace</h2>
-          {pages.slice(0, 4).map(item)}
-        </div>
-        <div>
-          <h2>System</h2>
-          {pages.slice(4).map(item)}
-        </div>
-      </nav>
-      <div className="railfoot">
-        <button onClick={() => go("Infrastructure")}>
-          <span className="railicon">
-            <Network />
-          </span>
-          <span>
-            Executor{" "}
-            <small className={health?.workers ? "online" : ""}>
-              <i />
-              {health?.workers
-                ? health.workers + (health.workers === 1 ? " worker online" : " workers online")
-                : health
-                  ? "Offline"
-                  : "Checking service"}
-            </small>
-          </span>
-          <ChevronRight />
-        </button>
+        {children}
       </div>
       {showCommand && <Command m={m} close={() => setSearch(false)} onPage={go} onRule={open} />}
-    </aside>
+    </header>
   );
 }

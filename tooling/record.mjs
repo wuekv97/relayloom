@@ -3,7 +3,9 @@ import { mkdirSync } from "node:fs";
 import { setTimeout as wait } from "node:timers/promises";
 import { chromium } from "@playwright/test";
 
-const url = "http://127.0.0.1:5174";
+const port = Number(process.env.RELAYLOOM_UI_PORT ?? 5174);
+if (!Number.isInteger(port) || port < 1024 || port > 65535) throw Error("Invalid local UI port");
+const url = `http://127.0.0.1:${port}`;
 const browser = await chromium.launch();
 const size = { width: 1440, height: 900 };
 const context = await browser.newContext({
@@ -43,13 +45,27 @@ try {
   const launch = page.getByRole("main").getByRole("link", { name: "Launch console" });
   await launch.waitFor();
   await page.evaluate(() => document.fonts.ready);
-  await wait(3300);
+  await wait(2200);
+  await click("Inspect week 5", 1200);
+  const amount = page.getByRole("slider", { name: "Amount dial" });
+  await amount.hover();
+  await amount.press("ArrowUp");
+  await wait(500);
+  await amount.press("ArrowUp");
+  await wait(1500);
   await launch.hover();
   await wait(450);
   await launch.click();
   await page.waitForURL(`${url}/`);
   await page.locator("footer").filter({ hasText: "Read only" }).waitFor();
-  await wait(3100);
+  await wait(1700);
+  for (const index of [1, 0]) {
+    const channel = page.locator("button.channel").nth(index);
+    await channel.hover();
+    await wait(300);
+    await channel.click();
+    await wait(1300);
+  }
   await click("Connect wallet");
   await click("Use demo wallet", 2700);
   await click("Vault");
@@ -106,9 +122,15 @@ try {
       "-y",
       "-i",
       await video.path(),
-      // Start on the rendered launch page after Chromium paints its first frame.
-      "-ss",
-      "0.60",
+      // Discard the initial paint and the empty frames between the two documents.
+      // Every rendered page has at least 1% dark pixels from the ink and displays.
+      "-vf",
+      [
+        "trim=start=0.60",
+        "blackframe=amount=0:threshold=180",
+        "metadata=select:key=lavfi.blackframe.pblack:value=0.5:function=greater",
+        "setpts=N/(FRAME_RATE*TB)",
+      ].join(","),
       "-c:v",
       "libx264",
       "-preset",

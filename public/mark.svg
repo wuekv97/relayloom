@@ -1,8 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 40 40" fill="none">
-<defs>
-<linearGradient id="top" x1="20" y1="3" x2="20" y2="35" gradientUnits="userSpaceOnUse"><stop stop-color="#f0ebff"/><stop offset=".48" stop-color="#bfadff"/><stop offset="1" stop-color="#9571ed"/></linearGradient>
-<linearGradient id="leg" x1="25" y1="19" x2="34" y2="37" gradientUnits="userSpaceOnUse"><stop stop-color="#7250cf"/><stop offset="1" stop-color="#dccdff"/></linearGradient>
-</defs>
-<path d="M22 18L38.5 36H28.3L15.2 21.3 22 18Z" fill="url(#leg)"/>
-<path d="M2 36 15.3 11.6h8.6L10.6 36H2Zm4-27 4.1-7h16.4C39.7 2 42 17.2 30.3 22.3l-2 .9-5.2-5.7 4.4-1.6c4.1-1.5 3.4-6.9-.8-6.9H6Z" fill="url(#top)"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 36" fill="#20211f">
+  <path d="M2 3h20a11.5 11.5 0 0 1 4.65 22.02L34 33H23L10 19h11.8a4.5 4.5 0 0 0 0-9H2z"/>
+  <path d="M2 12.5h19.5a2 2 0 0 1 0 4H2z"/>
+  <path fill="#ff4d18" d="M2 19h5l4 4.3V33H2z"/>
 </svg>
