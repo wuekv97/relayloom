@@ -35,7 +35,8 @@ export async function port() {
 
 export async function local(chainId = 31338) {
   const tcp = await port();
-  const executable = `../node_modules/@foundry-rs/anvil-${process.platform}-${process.arch}/bin/anvil`;
+  const arch = process.arch === "x64" ? "amd64" : process.arch;
+  const executable = `../node_modules/@foundry-rs/anvil-${process.platform}-${arch}/bin/anvil`;
   const processNode = spawn(
     executable,
     ["--silent", "--chain-id", String(chainId), "--port", String(tcp)],

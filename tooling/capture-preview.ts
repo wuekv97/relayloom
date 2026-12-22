@@ -68,7 +68,8 @@ async function capture(): Promise<Capture> {
     transport: http(url, { retryCount: 0, timeout: 1500 }),
     cacheTime: 0,
   });
-  const binary = resolve(`node_modules/@foundry-rs/anvil-${process.platform}-${process.arch}/bin/anvil`);
+  const arch = process.arch === "x64" ? "amd64" : process.arch;
+  const binary = resolve(`node_modules/@foundry-rs/anvil-${process.platform}-${arch}/bin/anvil`);
   assert(existsSync(binary), "Install Anvil first");
   node = spawn(
     binary,
