@@ -6,7 +6,7 @@ A worker sends a token transfer. The RPC connection closes before the worker get
 
 Relayloom is an independent Halcyon Labs engineering project that explores this problem from both sides of the wallet. The owner defines exactly what can be spent. An execution service can recover from a lost response, but the vault decides whether a particular payment is still due.
 
-[Watch the 68-second local demonstration](demo.mp4) · [Run the application](../docs/local.md) · [Review the worker tests](../engine/test/lifecycle.test.ts)
+[Watch the 83-second local demonstration](demo.mp4) · [Run the application](../docs/local.md) · [Review the worker tests](../engine/test/lifecycle.test.ts)
 
 ![Relayloom showing six seeded automation rules with spending limits and next execution times on local Anvil](overview-1440.png)
 
@@ -66,7 +66,7 @@ The dashboard combines direct contract reads with the operator's execution journ
 | --- | --- |
 | Solidity | 16 Foundry tests passed locally and on each pinned historical fork of Base Sepolia and Arbitrum Sepolia. Foundry reported 24 of 24 branches covered in Loom and 35 of 38 across the full report including test infrastructure. |
 | Stateful testing | 128 sequences of 64 actions exercised 8,192 calls without unexpected reverts. |
-| Execution service | 15 tests passed, including concurrent claims, signer contention, RPC timeouts, database interruption and chain reorganizations. |
+| Execution service | 27 tests passed, including concurrent claims, signer contention, RPC timeouts, database interruption and chain reorganizations. |
 | Browser | Playwright drove a local wallet through funding, four typed authorizations, one-time and treasury settlement, a waiting condition, revocations and withdrawal. |
 
 A local benchmark ran 25 independent one-time rules. The harness checked distinct transaction hashes and the exact aggregate vault debit. Median preparation took **12.25 ms** and the 95th percentile took **16.12 ms**. This interval included eligibility checks, simulation, fee estimation, signing and persistence. Immediate Anvil mining and omitted polling sleeps make the result useful for comparing worker changes. It cannot predict public network settlement times.
@@ -75,6 +75,6 @@ A local benchmark ran 25 independent one-time rules. The harness checked distinc
 
 ## Where the evidence ends
 
-The recording and screenshots show a local deployment with freely mintable dUSD test tokens. The fork tests ran against historical chain state without broadcasting to either testnet. Public deployment and an independent security audit remain outstanding. The Compose configuration and monitoring rules passed local checks. A Docker daemon timeout prevented a live container-stack test.
+The recording and screenshots show a local deployment with freely mintable dUSD test tokens. The fork tests ran against historical chain state without broadcasting to either testnet. The [live console](https://relayloom.app/console) runs on Fieldnet, a test network with a single operator. A Base Sepolia or Arbitrum Sepolia deployment and an independent security audit remain outstanding. The Compose configuration and monitoring rules passed local checks. A Docker daemon timeout prevented a live container-stack test.
 
 Relayloom's central design decision is visible in the smallest call in the system. The worker can ask the vault to execute a specific payment that is due. Only the owner can define that payment.
